@@ -85,6 +85,8 @@ export const projects = pgTable("projects", {
   tscCategories: jsonb("tsc_categories").$type<string[]>().notNull(),
   subserviceMethod: text("subservice_method").default("carve_out").notNull(),
   auditFirmName: text("audit_firm_name"),
+  /** Domains we are allowed to read publicly. Nothing is fetched without one. */
+  publicDomains: jsonb("public_domains").$type<string[]>().default([]).notNull(),
   serviceAuditorContact: text("service_auditor_contact"),
   status: text("status").default("draft").notNull(),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -288,6 +290,47 @@ export const documents = pgTable("documents", {
   uploadedBy: text("uploaded_by").notNull(),
   createdAt: now(),
 });
+
+/**
+ * A page of the company's own public footprint: trust page, privacy notice,
+ * subprocessor list, SLA, status page. What customers can already read.
+ */
+export const publicSources = pgTable("public_sources", {
+  id: id(),
+  orgId: text("org_id").notNull(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  kind: text("kind").default("other").notNull(),   // trust|security|privacy|terms|sla|subprocessors|status|dpa|about|other
+  title: text("title"),
+  status: text("status").default("ok").notNull(),  // ok|not_found|blocked|error
+  httpStatus: integer("http_status"),
+  bytes: integer("bytes"),
+  text: text("text"),
+  error: text("error"),
+  discoveredBy: text("discovered_by").default("probe").notNull(), // probe|search|manual
+  includeInChecks: boolean("include_in_checks").default(true).notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+  createdAt: now(),
+}, (t) => [uniqueIndex("public_sources_project_url").on(t.projectId, t.url)]);
+
+/** One testable statement found on a public page. */
+export const publicClaims = pgTable("public_claims", {
+  id: id(),
+  orgId: text("org_id").notNull(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  sourceId: text("source_id").references(() => publicSources.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),          // uptime|notification|retention|encryption|certification|subprocessor|region|rto|rpo|incident|headcount|other
+  value: text("value").notNull(),
+  quote: text("quote"),
+  occurredOn: date("occurred_on"),       // for publicly disclosed incidents
+  source: text("source").default("rule").notNull(),   // rule | ai
+  status: text("status").default("new").notNull(),    // new | accepted | dismissed
+  fingerprint: text("fingerprint").notNull(),
+  createdAt: now(),
+}, (t) => [
+  uniqueIndex("public_claims_project_fingerprint").on(t.projectId, t.fingerprint),
+  index("public_claims_project_kind_idx").on(t.projectId, t.kind),
+]);
 
 export const checkRuns = pgTable("check_runs", {
   id: id(),

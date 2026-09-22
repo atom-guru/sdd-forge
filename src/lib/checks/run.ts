@@ -10,23 +10,26 @@ import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   checkRuns, controls, criteriaScope, cuecs, documents, findings, incidents, projects,
-  sections, systemChanges, vendors,
+  publicClaims, publicSources, sections, systemChanges, vendors,
 } from "@/db/schema";
 import { criteriaFor } from "@/lib/criteria";
 import { newId } from "@/lib/ids";
 import { structureRules } from "./rules/structure";
 import { languageRules } from "./rules/language";
 import { documentRules } from "./rules/documents";
+import { publicRules } from "./rules/public";
 import type { CheckContext, FindingDraft, Rule } from "./types";
 
-export const ALL_RULES: Rule[] = [...structureRules, ...languageRules, ...documentRules];
+export const ALL_RULES: Rule[] = [
+  ...structureRules, ...languageRules, ...documentRules, ...publicRules,
+];
 
 export async function loadContext(orgId: string, projectId: string): Promise<CheckContext> {
   const [project] = await db.select().from(projects)
     .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId))).limit(1);
   if (!project) throw new Error("Project not found.");
 
-  const [secs, ctrls, scope, vends, cu, inc, chg, docs] = await Promise.all([
+  const [secs, ctrls, scope, vends, cu, inc, chg, docs, pubSrc, pubClaims] = await Promise.all([
     db.select().from(sections).where(and(eq(sections.orgId, orgId), eq(sections.projectId, projectId))),
     db.select().from(controls).where(and(eq(controls.orgId, orgId), eq(controls.projectId, projectId))),
     db.select().from(criteriaScope).where(and(eq(criteriaScope.orgId, orgId), eq(criteriaScope.projectId, projectId))),
@@ -35,12 +38,18 @@ export async function loadContext(orgId: string, projectId: string): Promise<Che
     db.select().from(incidents).where(and(eq(incidents.orgId, orgId), eq(incidents.projectId, projectId))),
     db.select().from(systemChanges).where(and(eq(systemChanges.orgId, orgId), eq(systemChanges.projectId, projectId))),
     db.select().from(documents).where(and(eq(documents.orgId, orgId), eq(documents.projectId, projectId))),
+    db.select().from(publicSources)
+      .where(and(eq(publicSources.orgId, orgId), eq(publicSources.projectId, projectId))),
+    db.select().from(publicClaims)
+      .where(and(eq(publicClaims.orgId, orgId), eq(publicClaims.projectId, projectId))),
   ]);
 
   const applicable = criteriaFor(project.tscCategories).map((c) => c.id);
   return {
     project, sections: secs, controls: ctrls, scope, vendors: vends, cuecs: cu,
-    incidents: inc, changes: chg, documents: docs, applicableCriteria: applicable,
+    incidents: inc, changes: chg, documents: docs,
+    publicSources: pubSrc, publicClaims: pubClaims,
+    applicableCriteria: applicable,
   };
 }
 
@@ -51,6 +60,7 @@ function available(ctx: CheckContext) {
     assertion: ctx.documents.some((d) => d.docType === "assertion" && d.text)
       || !!ctx.sections.find((s) => s.key === "assertion" && s.contentMd.trim().length > 80),
     prior: ctx.documents.some((d) => d.docType === "prior_sdd" && d.text),
+    public: ctx.publicSources.some((s) => s.includeInChecks && s.status === "ok"),
   };
 }
 
@@ -122,6 +132,7 @@ function missingLabel(missing: string[]) {
     policies: "no policy uploaded yet",
     assertion: "no assertion written or uploaded yet",
     prior: "last year's description has not been uploaded",
+    public: "your public pages have not been scanned yet",
   };
   return missing.map((m) => names[m] ?? m).join("; ");
 }

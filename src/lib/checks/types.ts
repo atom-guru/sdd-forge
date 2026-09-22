@@ -1,5 +1,6 @@
 import type {
-  controls, criteriaScope, cuecs, documents, incidents, projects, sections, systemChanges, vendors,
+  controls, criteriaScope, cuecs, documents, incidents, projects, publicClaims, publicSources,
+  sections, systemChanges, vendors,
 } from "@/db/schema";
 
 export type CheckContext = {
@@ -12,6 +13,8 @@ export type CheckContext = {
   incidents: (typeof incidents.$inferSelect)[];
   changes: (typeof systemChanges.$inferSelect)[];
   documents: (typeof documents.$inferSelect)[];
+  publicSources: (typeof publicSources.$inferSelect)[];
+  publicClaims: (typeof publicClaims.$inferSelect)[];
   applicableCriteria: string[];
 };
 
@@ -34,6 +37,6 @@ export type Rule = {
   label: string;
   kind: FindingDraft["kind"];
   /** Some rules only make sense once the relevant thing has been uploaded. */
-  needs?: ("controls" | "policies" | "assertion" | "prior")[];
+  needs?: ("controls" | "policies" | "assertion" | "prior" | "public")[];
   run: (ctx: CheckContext) => FindingDraft[];
 };

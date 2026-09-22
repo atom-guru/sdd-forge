@@ -41,6 +41,7 @@ export default async function Overview({ params }: { params: Promise<{ org: stri
     controls: data.controls.length, coverage: covered.length, applicable: data.applicableCriteria.length,
     vendors: data.vendors.length, cuecs: data.cuecs.length,
     docs: data.documents.length, high: open.filter((f) => f.severity === "high").length,
+    publicPages: data.publicSources.filter((s) => s.status === "ok").length,
     base,
   });
 
@@ -133,7 +134,8 @@ function Stat({ label, value, bar, href, extra }: {
 
 function nextSteps(x: {
   sections: number; written: number; approved: number; controls: number; coverage: number;
-  applicable: number; vendors: number; cuecs: number; docs: number; high: number; base: string;
+  applicable: number; vendors: number; cuecs: number; docs: number; high: number;
+  publicPages: number; base: string;
 }) {
   const out: { title: string; why: string; href: string }[] = [];
   if (x.high > 0) {
@@ -175,6 +177,13 @@ function nextSteps(x: {
       title: "Upload a policy or last year's description",
       why: "The contradiction checks need something to compare against.",
       href: `${x.base}/documents`,
+    });
+  }
+  if (!x.publicPages) {
+    out.push({
+      title: "Read your own public pages",
+      why: "Your trust page and subprocessor list are already promises. Customers read them, and so will your auditor.",
+      href: `${x.base}/public`,
     });
   }
   if (x.written === x.sections && x.approved < x.sections) {

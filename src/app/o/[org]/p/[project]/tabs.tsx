@@ -12,6 +12,7 @@ const TABS = [
   { href: "/cuecs", label: "User entity controls" },
   { href: "/log", label: "Incidents & changes" },
   { href: "/documents", label: "Documents" },
+  { href: "/public", label: "Public footprint" },
   { href: "/checks", label: "Checks" },
   { href: "/versions", label: "Versions & sign-off" },
   { href: "/team", label: "People" },

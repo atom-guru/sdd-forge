@@ -73,8 +73,8 @@ Any two versions can be shown as a redline.
 
 ### Checks, and what they actually find
 
-33 rules read the description against your control matrix, your registers, your
-policies, the assertion, last year's description, and itself. Each finding quotes both
+39 rules read the description against your control matrix, your registers, your
+policies, your own website, the assertion, last year's description, and itself. Each finding quotes both
 halves, so you can judge it in seconds and go straight to the place that needs
 editing.
 
@@ -88,10 +88,43 @@ editing.
 | **Language** | "Ensure", "guarantee", "100% secure", "at all times", "world-class", "will implement", "regularly", "as appropriate". |
 | **Before it leaves the building** | Internal IP addresses, internal hostnames, things shaped like API keys, a password written out. |
 | **Completeness** | Empty sections, sections far shorter than their emphasis, `TODO`, `TBD`, `[insert company name]`. |
+| **Your public pages** | A published commitment the description contradicts or omits. A subprocessor you publish but never registered. A status-page incident missing from the log. Other frameworks you claim publicly. |
 
 Triage sticks. Dismiss a finding with a reason and re-running will not resurrect it.
 Anything a rule stops reporting is closed as fixed rather than deleted, so the record
 of what was once wrong survives.
+
+### What you have already published
+
+Your trust page, security page, privacy notice, subprocessor list, SLA and status page are promises you have
+already made. Customers read them. So does your service auditor. Nothing checks them against the description,
+and they drift apart within a year.
+
+Give it your domain and it reads them — the well-known addresses first (`/security`, `/privacy`,
+`/subprocessors`, `/sla` and about thirty others), then whatever your footer links to. Out of each page it
+pulls the statements somebody could hold you to: availability figures, notification windows, retention
+periods, encryption standards, certifications, named subprocessors, regions. Then the checks compare each one
+against what you have written.
+
+That produces findings nothing else will:
+
+- your trust page promises 99.99% and the description says 99.9%
+- your published subprocessor list names a vendor the register has never heard of — one click puts it there
+- a carved-out provider your customers cannot see on the public list, which under most data processing
+  agreements is a notifiable change
+- your status page shows an outage inside the report period that the incident log does not have
+- a commitment you publish that the description never mentions at all, which DC 200 asks for by name
+
+It reads only the domains you list, one page at a time with a pause between them, and honours robots.txt. It
+resolves every hostname first and refuses anything inside a private network, then connects to the address it
+checked — so a page that redirects to a cloud metadata endpoint gets nowhere. It only reads: no form is
+filled, nothing is submitted, no page is changed. `npm run check:fetch-guard` asserts all of that in a second,
+without a database.
+
+With an Anthropic key there is a second pass that searches the web the way a person would. It finds pages that
+are not at the usual addresses, and it can read a site that renders in the browser — which the direct scan
+cannot. By default it stays on your own domains; you can let it look wider for status pages and trust portals
+published elsewhere.
 
 ### Sections built from data, not retyped
 
@@ -138,6 +171,9 @@ The app is one container.
   `npm run db:migrate` once per deploy.
 - **Uploads** — set `S3_BUCKET` and the app writes there with SSE; leave it unset and
   it writes to `./storage` on disk.
+- **Outbound access** — the public-footprint scan makes outbound HTTPS requests to the
+  domains a tenant lists. Run the tasks in private subnets behind a NAT gateway, and see
+  the egress note in DEPLOY.md.
 - **Email** — SES SMTP credentials in `SMTP_*`. Without them, sign-in and invitation
   links are printed to the log, which is right on a laptop and wrong in production.
 - **Secrets** — `SESSION_SECRET` and any API key belong in Secrets Manager or SSM
@@ -182,9 +218,11 @@ src/lib/profiles.ts       company types, the outline, per-section guidance
 src/lib/checks/           the rules, the runner, and the text work they lean on
 src/lib/assemble.ts       registers to prose, snapshots, hashing
 src/lib/parse/            spreadsheets and documents in
+src/lib/public/           reading the company's own public pages, carefully
 src/lib/export/docx.ts    Word out
 src/app/                  the screens
 scripts/seed.ts           a worked example that is wrong on purpose
+scripts/check-fetch-guard.ts   asserts which addresses the fetcher refuses
 ```
 
 ## Licence

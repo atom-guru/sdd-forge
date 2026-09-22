@@ -65,6 +65,26 @@ npm run db:migrate
 
 Migrations are additive. Nothing in `drizzle/` drops a column.
 
+## Outbound access, and why it is worth thinking about
+
+The public-footprint scan fetches pages from domains a tenant types in. That is the point of the feature, and
+it is also the one place where a tenant can influence what your servers connect to.
+
+The application already refuses the dangerous cases: it resolves every hostname before connecting, rejects
+private, loopback, link-local and carrier-grade-NAT addresses — including `169.254.169.254` — and then
+connects to the address it checked rather than re-resolving, so DNS cannot answer differently the second time.
+Redirects are followed by hand, three deep, and each hop goes through the same check.
+
+Two things are still worth doing at the infrastructure level:
+
+- **Run the tasks in private subnets behind a NAT gateway.** Then even a bug in the checks above cannot reach
+  anything in your VPC.
+- **Do not attach a role with more permission than the task needs.** IMDSv2 is required on current ECS
+  configurations and the scan cannot reach it, but least privilege costs nothing.
+
+If your security posture does not allow arbitrary outbound HTTPS at all, the feature degrades cleanly: leave
+the domain list empty and the scan never runs. Every other check works without it.
+
 ## The bits people get wrong
 
 - **Give the task role S3 access rather than putting keys in the environment.** The

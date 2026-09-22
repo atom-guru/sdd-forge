@@ -8,6 +8,13 @@
       "when": 1790101598135,
       "tag": "0000_unusual_black_bird",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790102659238,
+      "tag": "0001_public_footprint",
+      "breakpoints": true
     }
   ]
 }

@@ -8,14 +8,14 @@
  * and it can always show you both halves, which is what makes it usable.
  */
 import { detectSubserviceMethod, findDates, normaliseDate, sentences } from "@/lib/parse/doc";
-import { frequencyConflict, hasNegation, overlap, plain, quantities, tokens } from "../text";
+import { frequencyConflict, hasNegation, plain, quantities, tokens } from "../text";
 import type { CheckContext, FindingDraft, Rule } from "../types";
 
 const fp = (...parts: (string | number | undefined | null)[]) => parts.filter(Boolean).join("|");
 
-type Piece = { text: string; label: string; where: string };
+export type Piece = { text: string; label: string; where: string };
 
-function descriptionPieces(ctx: CheckContext): Piece[] {
+export function descriptionPieces(ctx: CheckContext): Piece[] {
   const out: Piece[] = [];
   for (const s of ctx.sections) {
     if (s.focus === "excluded") continue;
@@ -26,41 +26,57 @@ function descriptionPieces(ctx: CheckContext): Piece[] {
   return out.slice(0, 1200);
 }
 
+/**
+ * Tokenising is the expensive part, so each sentence is tokenised exactly once
+ * and the set is carried through both the candidate search and the comparison.
+ * Doing it inside the comparison made a scan of five public pages take minutes.
+ */
+type Prepared = { piece: Piece; tokens: Set<string> };
+
+const prepare = (pieces: Piece[]): Prepared[] =>
+  pieces.map((piece) => ({ piece, tokens: new Set(tokens(piece.text)) }));
+
+function overlapOf(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  const [small, large] = a.size <= b.size ? [a, b] : [b, a];
+  let shared = 0;
+  for (const t of small) if (large.has(t)) shared++;
+  return shared / small.size;
+}
+
 /** Only compare sentences that share uncommon words, or this is quadratic for nothing. */
-function candidatePairs(left: Piece[], right: Piece[], minShared = 3) {
+function candidatePairs(left: Prepared[], right: Prepared[], minShared = 3) {
   const index = new Map<string, number[]>();
   right.forEach((p, i) => {
-    for (const t of new Set(tokens(p.text))) {
+    for (const t of p.tokens) {
       const list = index.get(t) ?? [];
       // A word in half the corpus tells us nothing about subject.
       if (list.length < 60) { list.push(i); index.set(t, list); }
     }
   });
-  const pairs: [Piece, Piece][] = [];
-  const seen = new Set<string>();
-  left.forEach((lp, li) => {
+  const pairs: [Prepared, Prepared][] = [];
+  for (const lp of left) {
     const hits = new Map<number, number>();
-    for (const t of new Set(tokens(lp.text))) {
+    for (const t of lp.tokens) {
       for (const ri of index.get(t) ?? []) hits.set(ri, (hits.get(ri) ?? 0) + 1);
     }
     for (const [ri, n] of hits) {
       if (n < minShared) continue;
-      const key = `${li}:${ri}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
       pairs.push([lp, right[ri]]);
+      if (pairs.length >= 6000) return pairs;
     }
-  });
-  return pairs.slice(0, 6000);
+  }
+  return pairs;
 }
 
-function comparePieces(
-  left: Piece[], right: Piece[], ruleId: string, sourceLabel: string,
+export function comparePieces(
+  leftPieces: Piece[], rightPieces: Piece[], ruleId: string, sourceLabel: string,
 ): FindingDraft[] {
   const out: FindingDraft[] = [];
   const seen = new Set<string>();
-  for (const [a, b] of candidatePairs(left, right)) {
-    const sim = overlap(a.text, b.text);
+  for (const [la, rb] of candidatePairs(prepare(leftPieces), prepare(rightPieces))) {
+    const a = la.piece, b = rb.piece;
+    const sim = overlapOf(la.tokens, rb.tokens);
     if (sim < 0.4) continue;
 
     const freq = frequencyConflict(a.text, b.text);
