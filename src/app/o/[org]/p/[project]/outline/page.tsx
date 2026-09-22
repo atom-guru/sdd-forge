@@ -1,12 +1,12 @@
-import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { comments, memberships, sections, users } from "@/db/schema";
 import { requireProject, atLeast, canEditSection } from "@/lib/tenant";
-import { FOCUS_LABEL, FOCUS_NOTE, FOCUS_WORDS, SECTIONS } from "@/lib/profiles";
+import { FOCUS_WORDS, SECTIONS } from "@/lib/profiles";
 import { plain, words } from "@/lib/checks/text";
-import { Card, Notice, PageHeader, SectionStatus } from "@/components/ui";
-import { setFocus } from "./actions";
+import { Notice, PageHeader } from "@/components/ui";
+import { OutlineList, type Row } from "./list";
+import { setFocus, setFocusForMany } from "./actions";
 
 export default async function Outline({
   params, searchParams,
@@ -37,22 +37,42 @@ export default async function Outline({
   }
 
   const groups = [...new Set(SECTIONS.map((s) => s.group))]
-    .map((g) => ({ group: g, items: rows.filter((r) => SECTIONS.find((s) => s.key === r.key)?.group === g) }))
+    .map((g) => ({
+      group: g,
+      items: rows
+        .filter((r) => SECTIONS.find((s) => s.key === r.key)?.group === g)
+        .map<Row>((r) => {
+          const owner = r.ownerId ? byId.get(r.ownerId) : null;
+          return {
+            id: r.id,
+            key: r.key,
+            title: r.title,
+            dcRefs: r.dcRefs ?? [],
+            generated: !!SECTIONS.find((t) => t.key === r.key)?.generatedFrom,
+            focus: r.focus,
+            status: r.status,
+            words: words(plain(r.contentMd)),
+            target: r.wordTarget ?? FOCUS_WORDS[r.focus as keyof typeof FOCUS_WORDS] ?? 0,
+            owner: owner ? (owner.name ?? owner.email) : null,
+            openComments: commentCount.get(r.id) ?? 0,
+            editable: canEditSection(ctx, r.key),
+          };
+        }),
+    }))
     .filter((g) => g.items.length);
 
   const canTune = atLeast(ctx.role, "editor");
-  const action = setFocus.bind(null, org, slug);
 
   return (
     <>
       <PageHeader
         title="The document"
-        lead="Set how deep each section goes, then write. Emphasis changes the target length, the questions you are asked, and how hard the checks push on that section."
+        lead="Set how deep each section goes, then write. Depth changes the target length, the questions you are asked, and how hard the checks push on that section."
       />
 
       {isNew && (
         <Notice tone="good">
-          Outline built from your company type. The emphasis below is a starting point — change anything that does
+          Outline built from your company type. The depth below is a starting point — change anything that does
           not match how your business actually works, then start with the sections marked deep.
         </Notice>
       )}
@@ -63,80 +83,20 @@ export default async function Outline({
         </Notice>
       )}
 
-      <div style={{ display: "grid", gap: 18 }}>
-        {groups.map(({ group, items }) => (
-          <div key={group}>
-            <h2 style={{ fontSize: 13, textTransform: "uppercase", letterSpacing: ".05em",
-                         color: "var(--text-faint)", margin: "0 0 8px" }}>{group}</h2>
-            <Card pad={0}>
-              {items.map((s, i) => {
-                const template = SECTIONS.find((t) => t.key === s.key);
-                const n = words(plain(s.contentMd));
-                const target = s.wordTarget ?? FOCUS_WORDS[s.focus as keyof typeof FOCUS_WORDS] ?? 0;
-                const owner = s.ownerId ? byId.get(s.ownerId) : null;
-                const mine = canEditSection(ctx, s.key);
-                const excluded = s.focus === "excluded";
-                return (
-                  <div key={s.id} style={{
-                    display: "flex", gap: 14, padding: "13px 16px", alignItems: "center", flexWrap: "wrap",
-                    borderTop: i ? "1px solid var(--border)" : "none",
-                    opacity: excluded ? 0.55 : 1,
-                  }}>
-                    <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-                      <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
-                        <Link href={`${base}/s/${s.key}`} style={{ fontSize: 14.5, fontWeight: 600 }}>
-                          {s.title}
-                        </Link>
-                        {(s.dcRefs ?? []).map((d) => (
-                          <span key={d} className="pill pill-plain" style={{ fontSize: 11 }}>{d}</span>
-                        ))}
-                        {template?.generatedFrom && (
-                          <span className="pill pill-info" style={{ fontSize: 11 }}>generated</span>
-                        )}
-                        {!mine && !excluded && (
-                          <span className="faint" style={{ fontSize: 11.5 }}>read-only for you</span>
-                        )}
-                      </div>
-                      <div className="muted" style={{ fontSize: 12.8, marginTop: 3 }}>
-                        {excluded
-                          ? "Not included in the document."
-                          : <>{n} words{target ? ` of about ${target}` : ""}
-                              {owner ? ` · ${owner.name ?? owner.email}` : " · nobody assigned"}
-                              {commentCount.get(s.id) ? ` · ${commentCount.get(s.id)} open comment${commentCount.get(s.id) === 1 ? "" : "s"}` : ""}
-                            </>}
-                      </div>
-                    </div>
-
-                    <SectionStatus status={s.status} />
-
-                    {canTune ? (
-                      <form action={action} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                        <input type="hidden" name="key" value={s.key} />
-                        <select className="select" name="focus" defaultValue={s.focus}
-                                style={{ width: 132, fontSize: 13 }}
-                                title={FOCUS_NOTE[s.focus as keyof typeof FOCUS_NOTE]}>
-                          {(["deep", "standard", "light", "excluded"] as const).map((f) => (
-                            <option key={f} value={f}>{FOCUS_LABEL[f]}</option>
-                          ))}
-                        </select>
-                        <button className="btn btn-sm" type="submit">Set</button>
-                      </form>
-                    ) : (
-                      <span className="pill pill-plain">{FOCUS_LABEL[s.focus as keyof typeof FOCUS_LABEL]}</span>
-                    )}
-                  </div>
-                );
-              })}
-            </Card>
-          </div>
-        ))}
-      </div>
+      <OutlineList
+        base={base}
+        groups={groups}
+        canTune={canTune}
+        setOne={setFocus.bind(null, org, slug)}
+        setMany={setFocusForMany.bind(null, org, slug)}
+      />
 
       <div className="muted" style={{ fontSize: 13, marginTop: 20, maxWidth: 680 }}>
-        <strong>On emphasis.</strong> Deep sections are where a reader will look hardest, and where the checks
+        <strong>On depth.</strong> Deep sections are where a reader will look hardest, and where the checks
         expect named systems, real frequencies and specifics. Light sections stay short and factual. Setting a
         section to <em>Not included</em> removes it from the document altogether — use it where the topic genuinely
         does not apply, and expect to justify it.
+        {canTune && " Tick several sections to change them together."}
       </div>
     </>
   );

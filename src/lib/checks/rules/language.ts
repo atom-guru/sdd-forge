@@ -159,7 +159,7 @@ export const languageRules: Rule[] = [
           kind: "completeness" as const,
           severity: (s.focus === "deep" ? "high" : s.focus === "standard" ? "medium" : "low") as FindingDraft["severity"],
           title: `${s.title} is empty`,
-          detail: `Set to ${s.focus} emphasis, so a reader will expect roughly ${FOCUS_WORDS[s.focus as keyof typeof FOCUS_WORDS]} words. ` +
+          detail: `Set to ${s.focus} depth, so a reader will expect roughly ${FOCUS_WORDS[s.focus as keyof typeof FOCUS_WORDS]} words. ` +
             `If the topic genuinely does not apply, set the section to "Not included" rather than leaving it blank.`,
           left: { label: s.title, where: `s/${s.key}` },
           fingerprint: fp("completeness.section_empty", s.key),
@@ -167,7 +167,7 @@ export const languageRules: Rule[] = [
   },
   {
     id: "completeness.thin_for_focus",
-    label: "Much shorter than the emphasis you chose",
+    label: "Much shorter than the depth you chose",
     kind: "completeness",
     run: (ctx) =>
       ctx.sections
@@ -180,10 +180,10 @@ export const languageRules: Rule[] = [
         .map((s) => ({
           ruleId: "completeness.thin_for_focus",
           kind: "completeness" as const, severity: "low" as const,
-          title: `${s.title} is much shorter than its ${s.focus} emphasis suggests`,
+          title: `${s.title} is much shorter than its ${s.focus} depth suggests`,
           detail:
             `${words(plain(s.contentMd))} words against a target of about ` +
-            `${s.wordTarget ?? FOCUS_WORDS[s.focus as keyof typeof FOCUS_WORDS]}. Either add the detail, or lower the emphasis so ` +
+            `${s.wordTarget ?? FOCUS_WORDS[s.focus as keyof typeof FOCUS_WORDS]}. Either add the detail, or lower the depth so ` +
             `the document is honest about where the depth is.`,
           left: { label: s.title, where: `s/${s.key}` },
           fingerprint: fp("completeness.thin_for_focus", s.key),

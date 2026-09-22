@@ -47,7 +47,7 @@ export function NewProjectForm({ action, orgName, legalName, profiles, categorie
         <h2 style={{ fontSize: 15, margin: "0 0 4px" }}>1. What kind of company is this?</h2>
         <p className="muted" style={{ fontSize: 13.5, margin: "0 0 14px" }}>
           This decides where the description goes deep. A payments company and a staffing company both answer
-          DC 200, but not with the same emphasis.
+          DC 200, but not at the same depth.
         </p>
 
         <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(268px, 1fr))" }}>

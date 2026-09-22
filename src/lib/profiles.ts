@@ -3,7 +3,7 @@
  *
  * A payments company and a staffing company both have to answer DC 200, but the
  * sections that carry the weight are not the same ones. A profile sets the
- * starting emphasis, the prompts, the vendors you probably depend on and the
+ * starting depth, the prompts, the vendors you probably depend on and the
  * user-entity controls you probably rely on. All of it is a starting point the
  * user can override — nothing here is a conclusion about your business.
  */
