@@ -1,0 +1,39 @@
+# Everything needed to run this on a laptop: a database and the app.
+# In production on AWS you would use RDS instead of the db service here.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sdd
+      POSTGRES_PASSWORD: sdd
+      POSTGRES_DB: sdd
+    ports: ["5433:5432"]
+    volumes: ["sdd-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sdd"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["3100:3100"]
+    environment:
+      DATABASE_URL: postgres://sdd:sdd@db:5432/sdd
+      APP_URL: ${APP_URL:-http://localhost:3100}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-SDD Forge <no-reply@example.com>}
+      S3_BUCKET: ${S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: ["sdd-storage:/app/storage"]
+
+volumes:
+  sdd-data:
+  sdd-storage:

@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+/*
+  One set of tokens, redefined for dark mode. Everything in the app pulls from
+  these, so a firm can rebrand by editing this block alone.
+*/
+:root {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #f1f3f7;
+  --border: #dfe3ea;
+  --border-strong: #c6ccd8;
+  --text: #16191f;
+  --text-muted: #5c6472;
+  --text-faint: #8b93a3;
+  --accent: #1d4ed8;
+  --accent-soft: #e8eefc;
+  --accent-text: #ffffff;
+  --high: #b42318;
+  --high-soft: #fdeceb;
+  --medium: #b54708;
+  --medium-soft: #fdf1e5;
+  --low: #7a5a00;
+  --low-soft: #fbf5e2;
+  --info: #175cd3;
+  --info-soft: #e8f0fd;
+  --good: #067647;
+  --good-soft: #e6f4ed;
+  --add-soft: #dff5e6;
+  --del-soft: #fde8e8;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .06);
+}
+
+:root:not([data-theme="light"]) {
+  @media (prefers-color-scheme: dark) {
+    --bg: #101216;
+    --surface: #171a20;
+    --surface-2: #1e222a;
+    --border: #2a2f38;
+    --border-strong: #3a414d;
+    --text: #e7e9ee;
+    --text-muted: #a0a7b4;
+    --text-faint: #767e8c;
+    --accent: #6d95ff;
+    --accent-soft: #1b2440;
+    --accent-text: #0b0d11;
+    --high: #ff8a80;
+    --high-soft: #34211f;
+    --medium: #f5b98a;
+    --medium-soft: #33261a;
+    --low: #e2cc86;
+    --low-soft: #2e2a1b;
+    --info: #8ab4ff;
+    --info-soft: #1a2437;
+    --good: #6bd99a;
+    --good-soft: #14291e;
+    --add-soft: #16301f;
+    --del-soft: #331c1c;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #101216; --surface: #171a20; --surface-2: #1e222a; --border: #2a2f38;
+  --border-strong: #3a414d; --text: #e7e9ee; --text-muted: #a0a7b4; --text-faint: #767e8c;
+  --accent: #6d95ff; --accent-soft: #1b2440; --accent-text: #0b0d11;
+  --high: #ff8a80; --high-soft: #34211f; --medium: #f5b98a; --medium-soft: #33261a;
+  --low: #e2cc86; --low-soft: #2e2a1b; --info: #8ab4ff; --info-soft: #1a2437;
+  --good: #6bd99a; --good-soft: #14291e; --add-soft: #16301f; --del-soft: #331c1c;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.muted { color: var(--text-muted); }
+.faint { color: var(--text-faint); }
+
+.btn {
+  display: inline-flex; align-items: center; gap: .45rem; justify-content: center;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  padding: .5rem .85rem; border-radius: 8px; font-size: .875rem; font-weight: 500;
+  cursor: pointer; transition: background .12s, border-color .12s; white-space: nowrap;
+}
+.btn:hover { background: var(--surface-2); text-decoration: none; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn-primary:hover { background: var(--accent); filter: brightness(1.08); }
+.btn-danger { color: var(--high); border-color: var(--border-strong); }
+.btn-sm { padding: .3rem .6rem; font-size: .8125rem; }
+
+.input, .select, .textarea {
+  width: 100%; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 8px;
+  padding: .5rem .65rem; font-size: .9rem; font-family: inherit;
+}
+.input:focus, .select:focus, .textarea:focus {
+  outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent);
+}
+.textarea { line-height: 1.6; resize: vertical; }
+label.field { display: block; margin-bottom: 1rem; }
+label.field > span.lbl {
+  display: block; font-size: .8125rem; font-weight: 600; margin-bottom: .3rem; color: var(--text);
+}
+label.field > span.hint { display: block; font-size: .8125rem; color: var(--text-muted); margin-top: .3rem; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem; font-weight: 600;
+  padding: .15rem .5rem; border-radius: 999px; border: 1px solid transparent; white-space: nowrap;
+}
+.pill-high { background: var(--high-soft); color: var(--high); }
+.pill-medium { background: var(--medium-soft); color: var(--medium); }
+.pill-low { background: var(--low-soft); color: var(--low); }
+.pill-info { background: var(--info-soft); color: var(--info); }
+.pill-good { background: var(--good-soft); color: var(--good); }
+.pill-plain { background: var(--surface-2); color: var(--text-muted); border-color: var(--border); }
+
+table.data { width: 100%; border-collapse: collapse; font-size: .875rem; }
+table.data th {
+  text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--text-faint); font-weight: 600; padding: .5rem .75rem;
+  border-bottom: 1px solid var(--border);
+}
+table.data td { padding: .6rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.data tr:last-child td { border-bottom: none; }
+
+.prose h1, .prose h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
+.prose h3 { font-size: 1rem; margin: 1.2rem 0 .5rem; }
+.prose p { margin: 0 0 .85rem; }
+.prose ul, .prose ol { margin: 0 0 .85rem 1.1rem; padding: 0; }
+.prose li { margin-bottom: .3rem; }
+.prose table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .85rem; }
+.prose th, .prose td { border: 1px solid var(--border); padding: .4rem .55rem; text-align: left; }
+.prose th { background: var(--surface-2); }
+.prose code { background: var(--surface-2); padding: .1rem .3rem; border-radius: 4px; font-size: .85em; }
+.prose em { color: var(--text-muted); }
+
+ins.rl { background: var(--add-soft); text-decoration: none; }
+del.rl { background: var(--del-soft); }
+
+.scroll-x { overflow-x: auto; }
+@media (max-width: 720px) {
+  body { font-size: 14px; }
+}
