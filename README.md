@@ -194,6 +194,13 @@ who look like any other company and should.
 An invitation always outranks the rule: if you deliberately invite a consultant using a
 personal address, they get in. `npm run check:signup-rules` asserts the whole table.
 
+On a shared installation, `OPERATOR_EMAILS` names whoever runs it. They get a screen that
+invites a whole organisation — not a colleague onto an existing description, but a company
+that has nothing yet — and sets how many system descriptions it may hold. One per report
+period is the usual shape, and the limit is raised later on the same screen rather than
+being frozen when the invitation was sent. Operators are read from the environment and
+nowhere else, so the role cannot be granted from inside the application.
+
 ### Multi-tenancy
 
 Every row that belongs to a customer carries `org_id`, it is not nullable, and

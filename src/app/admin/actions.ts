@@ -1,0 +1,116 @@
+"use server";
+
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { orgs, platformInvites, projects } from "@/db/schema";
+import { newId, newToken } from "@/lib/ids";
+import { platformInviteEmail, sendMail } from "@/lib/mail";
+import { isOperator } from "@/lib/operator";
+import { logAction, requireUser } from "@/lib/tenant";
+
+async function requireOperator() {
+  const user = await requireUser();
+  if (!isOperator(user.email)) {
+    // Not "forbidden": somebody who is not an operator has no business knowing
+    // this screen exists.
+    const { notFound } = await import("next/navigation");
+    notFound();
+  }
+  return user;
+}
+
+export type InviteState = { error?: string; ok?: string; link?: string };
+
+export async function issueInvite(_prev: InviteState, form: FormData): Promise<InviteState> {
+  const user = await requireOperator();
+
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return { error: "That does not look like an email address." };
+  }
+
+  const rawQuota = String(form.get("projectQuota") ?? "").trim();
+  const quota = rawQuota === "" || rawQuota === "unlimited" ? null : Number(rawQuota);
+  if (quota !== null && (!Number.isInteger(quota) || quota < 1 || quota > 100)) {
+    return { error: "The number of descriptions has to be between 1 and 100, or left blank for no limit." };
+  }
+
+  const [existing] = await db.select({ id: platformInvites.id }).from(platformInvites)
+    .where(and(
+      eq(platformInvites.email, email),
+      isNull(platformInvites.acceptedAt),
+      isNull(platformInvites.revokedAt),
+    )).limit(1);
+  if (existing) {
+    return { error: `${email} already has an invitation waiting. Revoke it first to issue another.` };
+  }
+
+  const { raw, hash } = newToken();
+  await db.insert(platformInvites).values({
+    id: newId("pinv"), email,
+    organisationName: String(form.get("organisationName") ?? "").trim() || null,
+    projectQuota: quota,
+    note: String(form.get("note") ?? "").trim() || null,
+    tokenHash: hash,
+    expiresAt: new Date(Date.now() + 30 * 24 * 3600 * 1000),
+    invitedBy: user.id,
+  });
+
+  const base = process.env.APP_URL ?? "http://localhost:3100";
+  const url = `${base}/join/${raw}`;
+  const mail = platformInviteEmail({
+    url, inviterName: user.name ?? user.email, quota,
+    note: String(form.get("note") ?? "").trim() || null,
+  });
+  const res = await sendMail(email, mail.subject, mail.text);
+
+  await logAction({
+    orgId: "platform", actorId: user.id, action: "platform_invite_issued",
+    target: email, meta: { projectQuota: quota },
+  });
+  revalidatePath("/admin");
+
+  return res.delivered
+    ? { ok: `Invitation sent to ${email}.` }
+    : { ok: `No mail server is configured, so send this link to ${email} yourself.`, link: url };
+}
+
+export async function revokeInvite(form: FormData) {
+  const user = await requireOperator();
+  const id = String(form.get("id"));
+  await db.update(platformInvites).set({ revokedAt: new Date() })
+    .where(eq(platformInvites.id, id));
+  await logAction({ orgId: "platform", actorId: user.id, action: "platform_invite_revoked", target: id });
+  revalidatePath("/admin");
+}
+
+export async function setOrgQuota(form: FormData) {
+  const user = await requireOperator();
+  const orgId = String(form.get("orgId"));
+  const raw = String(form.get("projectQuota") ?? "").trim();
+  const quota = raw === "" ? null : Number(raw);
+  if (quota !== null && (!Number.isInteger(quota) || quota < 0 || quota > 100)) return;
+
+  await db.update(orgs).set({ projectQuota: quota }).where(eq(orgs.id, orgId));
+  await logAction({
+    orgId, actorId: user.id, action: "org_quota_changed", meta: { projectQuota: quota },
+  });
+  revalidatePath("/admin");
+}
+
+export async function loadAdminData() {
+  await requireOperator();
+  const [invites, orgRows, projectRows] = await Promise.all([
+    db.select().from(platformInvites).orderBy(desc(platformInvites.createdAt)).limit(100),
+    db.select().from(orgs).orderBy(desc(orgs.createdAt)).limit(200),
+    db.select({ orgId: projects.orgId, id: projects.id, archivedAt: projects.archivedAt })
+      .from(projects),
+  ]);
+  const used = new Map<string, number>();
+  for (const p of projectRows) {
+    if (p.archivedAt) continue;
+    used.set(p.orgId, (used.get(p.orgId) ?? 0) + 1);
+  }
+  return { invites, orgs: orgRows, used };
+}

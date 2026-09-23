@@ -30,6 +30,8 @@ export const orgs = pgTable("orgs", {
   legalName: text("legal_name"),
   aiKey: text("ai_key"),                      // per-tenant Anthropic key, optional
   aiEnabled: boolean("ai_enabled").default(false).notNull(),
+  /** How many descriptions this organisation may hold. Null means no limit. */
+  projectQuota: integer("project_quota"),
   createdAt: now(),
 }, (t) => [uniqueIndex("orgs_slug_key").on(t.slug)]);
 
@@ -69,6 +71,32 @@ export const invitations = pgTable("invitations", {
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: now(),
 }, (t) => [index("invitations_org_idx").on(t.orgId), index("invitations_hash_idx").on(t.tokenHash)]);
+
+/**
+ * An invitation to bring a whole new organisation onto a shared installation.
+ *
+ * The `invitations` table above is for colleagues joining a description that
+ * already exists. This is the other direction: the operator of a hosted instance
+ * inviting a company that has nothing yet, with a cap on how many descriptions
+ * they may create.
+ */
+export const platformInvites = pgTable("platform_invites", {
+  id: id(),
+  email: text("email").notNull(),
+  organisationName: text("organisation_name"),
+  projectQuota: integer("project_quota"),      // null = no limit
+  note: text("note"),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  invitedBy: text("invited_by").notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  acceptedOrgId: text("accepted_org_id"),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: now(),
+}, (t) => [
+  index("platform_invites_email_idx").on(t.email),
+  index("platform_invites_hash_idx").on(t.tokenHash),
+]);
 
 /** One SDD. Everything below hangs off this. */
 export const projects = pgTable("projects", {

@@ -2,7 +2,7 @@
 
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { invitations, loginTokens, users } from "@/db/schema";
+import { invitations, loginTokens, platformInvites, users } from "@/db/schema";
 import { allowedSignupDomains, extraBlockedEmailDomains, signupMode } from "@/lib/features";
 import { maySignIn } from "@/lib/signup";
 import { newId, newToken } from "@/lib/ids";
@@ -20,13 +20,27 @@ export async function requestLink(_prev: LoginState, form: FormData): Promise<Lo
   // so both are looked up before the decision rather than inside it.
   const [known] = await db.select({ id: users.id }).from(users)
     .where(eq(users.email, email)).limit(1);
-  const [invited] = known ? [null] : await db.select({ id: invitations.id }).from(invitations)
-    .where(and(
-      eq(invitations.email, email),
-      isNull(invitations.acceptedAt),
-      isNull(invitations.revokedAt),
-      gt(invitations.expiresAt, new Date()),
-    )).limit(1);
+  let invited: { id: string } | null = null;
+  if (!known) {
+    // Either kind of invitation opens the door: joining a description that
+    // exists, or bringing a new organisation on.
+    const [toProject] = await db.select({ id: invitations.id }).from(invitations)
+      .where(and(
+        eq(invitations.email, email),
+        isNull(invitations.acceptedAt),
+        isNull(invitations.revokedAt),
+        gt(invitations.expiresAt, new Date()),
+      )).limit(1);
+    const [toPlatform] = toProject ? [null] : await db.select({ id: platformInvites.id })
+      .from(platformInvites)
+      .where(and(
+        eq(platformInvites.email, email),
+        isNull(platformInvites.acceptedAt),
+        isNull(platformInvites.revokedAt),
+        gt(platformInvites.expiresAt, new Date()),
+      )).limit(1);
+    invited = toProject ?? toPlatform ?? null;
+  }
 
   const decision = maySignIn({
     email,

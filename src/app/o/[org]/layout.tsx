@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, orgs } from "@/db/schema";
 import { requireOrg, ROLE_LABEL } from "@/lib/tenant";
+import { isOperator } from "@/lib/operator";
 import { Brand, Shell } from "@/components/ui";
 import { signOut } from "./actions";
 
@@ -43,6 +44,9 @@ export default async function OrgLayout(
         )}
 
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 14 }}>
+          {isOperator(ctx.user.email) && (
+            <Link href="/admin" style={{ fontSize: 13.5, color: "var(--text-muted)" }}>Operator</Link>
+          )}
           <Link href={`/o/${slug}/settings`} style={{ fontSize: 13.5, color: "var(--text-muted)" }}>Settings</Link>
           <span className="pill pill-plain" title={ctx.user.email}>{ROLE_LABEL[ctx.role]}</span>
           <form action={signOut}>

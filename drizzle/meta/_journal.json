@@ -15,6 +15,13 @@
       "when": 1790102659238,
       "tag": "0001_public_footprint",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790168045925,
+      "tag": "0002_platform_invites",
+      "breakpoints": true
     }
   ]
 }

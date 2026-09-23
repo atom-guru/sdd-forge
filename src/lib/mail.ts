@@ -61,3 +61,23 @@ export function inviteEmail(input: {
       `The link is for you alone and expires in 14 days. You do not need a password.`,
   };
 }
+
+export function platformInviteEmail(input: {
+  url: string; inviterName: string; quota: number | null; note?: string | null;
+}) {
+  const allowance = input.quota === null
+    ? "You can create as many system descriptions as you need."
+    : `Your account is set up for ${input.quota} system description${input.quota === 1 ? "" : "s"} — ` +
+      `normally one per report period. Ask if you need more.`;
+  return {
+    subject: "Your access to SDD Forge",
+    text:
+      `${input.inviterName} has set you up with SDD Forge, a tool for writing the system ` +
+      `description in a SOC 2 report.\n\n` +
+      (input.note ? `They wrote:\n\n  ${input.note}\n\n` : "") +
+      `Open it here:\n\n${input.url}\n\n` +
+      `${allowance}\n\n` +
+      `The link is for you alone and expires in 30 days. You do not need a password — ` +
+      `signing in is always a link sent to this address.`,
+  };
+}

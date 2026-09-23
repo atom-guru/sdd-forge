@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { criteriaScope, cuecs, projects, sections, vendors } from "@/db/schema";
@@ -8,6 +8,7 @@ import { criteriaFor } from "@/lib/criteria";
 import { newId, slugify } from "@/lib/ids";
 import { buildOutline, FOCUS_WORDS, PROFILE_BY_ID, type ProfileId } from "@/lib/profiles";
 import { assertRole, logAction, requireOrg } from "@/lib/tenant";
+import { quotaMessage } from "@/lib/operator";
 
 export type State = { error?: string };
 
@@ -17,6 +18,13 @@ export async function createProject(orgSlug: string, _prev: State, form: FormDat
     assertRole(ctx.role, "editor", "start a new description");
   } catch (e) {
     return { error: (e as Error).message };
+  }
+
+  const quota = ctx.org.projectQuota;
+  if (quota !== null) {
+    const held = await db.select({ id: projects.id }).from(projects)
+      .where(and(eq(projects.orgId, ctx.org.id), isNull(projects.archivedAt)));
+    if (held.length >= quota) return { error: quotaMessage(quota, held.length) };
   }
 
   const name = String(form.get("name") ?? "").trim();

@@ -121,9 +121,10 @@ Open the URL it prints and sign in with an address at a domain in
 | `open` | Anyone with an email address. Right for a laptop, wrong for a public address. |
 
 `business_email` is **not** invite-only: any company in the world can sign up and create
-an organisation. That is usually what you want for a free tool, but it means strangers'
-system descriptions live on your server, so read the processor note below before you
-choose it.
+an organisation. That is usually what you want once there is demand, but it means
+strangers' system descriptions live on your server, so read the processor note below
+before you choose it. Starting at `invite_only` and changing one variable later costs
+nothing.
 
 Two things it does not do. It does not stop somebody registering a domain for a few
 pounds and signing up with that — it raises the bar, it does not close the door. And it
@@ -131,7 +132,25 @@ blocks only consumer-branded domains: the very many companies running Microsoft 
 Google Workspace on their own domain are indistinguishable from any other company and get
 in, which is correct. `npm run check:signup-rules` asserts both directions.
 
-## 7. A custom domain
+## 7. Inviting the first organisation
+
+Put your own address in `OPERATOR_EMAILS` and an **Operator** link appears in the header.
+That screen does two things nothing else can:
+
+- **Invite an organisation.** The other invitations in this tool add a colleague to a
+  description that already exists. This one brings a company that has nothing yet: they
+  get a link, they create their own organisation, and they never see yours.
+- **Decide how many descriptions they get.** A description is one report period, so one
+  or two is usually right. When somebody rolls into a new year and needs another, raise
+  it on the same screen — the limit is on the organisation, not frozen at invite time.
+
+Leaving the number blank means no limit.
+
+Operators are read from the environment and nowhere else. There is no code that writes
+`OPERATOR_EMAILS`, so nobody can grant it to themselves through the interface — which is
+the property you want from the account that can see every organisation on the box.
+
+## 8. A custom domain
 
 Set `APP_DOMAIN` in `.env.production`, then:
 
