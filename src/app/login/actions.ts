@@ -3,7 +3,8 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { invitations, loginTokens, users } from "@/db/schema";
-import { allowedSignupDomains, signupMode } from "@/lib/features";
+import { allowedSignupDomains, extraBlockedEmailDomains, signupMode } from "@/lib/features";
+import { maySignIn } from "@/lib/signup";
 import { newId, newToken } from "@/lib/ids";
 import { magicLinkEmail, sendMail } from "@/lib/mail";
 
@@ -15,36 +16,27 @@ export async function requestLink(_prev: LoginState, form: FormData): Promise<Lo
     return { error: "That does not look like an email address." };
   }
 
-  const allowed = allowedSignupDomains();
-  const atAllowedDomain = allowed.includes(email.split("@")[1]);
+  // Existing account or a live invitation: either gets you in whatever the mode,
+  // so both are looked up before the decision rather than inside it.
+  const [known] = await db.select({ id: users.id }).from(users)
+    .where(eq(users.email, email)).limit(1);
+  const [invited] = known ? [null] : await db.select({ id: invitations.id }).from(invitations)
+    .where(and(
+      eq(invitations.email, email),
+      isNull(invitations.acceptedAt),
+      isNull(invitations.revokedAt),
+      gt(invitations.expiresAt, new Date()),
+    )).limit(1);
 
-  if (allowed.length && !atAllowedDomain && signupMode() === "open") {
-    // Say which domains are allowed — on a self-hosted install this is a
-    // configuration mistake, and a vague error only wastes somebody's afternoon.
-    return { error: `This installation only accepts addresses at ${allowed.join(", ")}.` };
-  }
-
-  if (signupMode() === "invite_only" && !atAllowedDomain) {
-    // Three ways in: you already have an account, somebody invited you, or you
-    // are at a domain this installation trusts.
-    const [known] = await db.select({ id: users.id }).from(users)
-      .where(eq(users.email, email)).limit(1);
-    if (!known) {
-      const [invited] = await db.select({ id: invitations.id }).from(invitations)
-        .where(and(
-          eq(invitations.email, email),
-          isNull(invitations.acceptedAt),
-          isNull(invitations.revokedAt),
-          gt(invitations.expiresAt, new Date()),
-        )).limit(1);
-      if (!invited) {
-        return {
-          error: "This installation is invite-only. Ask whoever runs it to invite you, " +
-                 "and use the link in that email rather than this form.",
-        };
-      }
-    }
-  }
+  const decision = maySignIn({
+    email,
+    mode: signupMode(),
+    allowedDomains: allowedSignupDomains(),
+    extraBlockedDomains: extraBlockedEmailDomains(),
+    hasAccount: Boolean(known),
+    hasInvitation: Boolean(invited),
+  });
+  if (!decision.allowed) return { error: decision.reason };
 
   // One live link at a time, so a forwarded old email cannot be replayed.
   await db.update(loginTokens).set({ usedAt: new Date() })

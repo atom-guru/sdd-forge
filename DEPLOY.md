@@ -110,9 +110,26 @@ aws lightsail get-container-services --service-name sdd-forge \
 ## 6. First sign-in
 
 Open the URL it prints and sign in with an address at a domain in
-`ALLOWED_SIGNUP_DOMAINS`. With `SIGNUP_MODE=invite_only`, everyone else needs either an
-invitation or an existing account — so the tool is usable by the people you invite and
-closed to everybody else.
+`ALLOWED_SIGNUP_DOMAINS`.
+
+`SIGNUP_MODE` decides who else can follow you in:
+
+| Mode | Who gets in |
+|---|---|
+| `invite_only` | Existing users, anyone holding an unexpired invitation, and `ALLOWED_SIGNUP_DOMAINS`. Nobody else. |
+| `business_email` | The above, plus anyone at a company domain. Consumer mailboxes — Gmail, consumer Outlook and Hotmail, iCloud, Proton, ISP addresses — and throwaway services are turned away. |
+| `open` | Anyone with an email address. Right for a laptop, wrong for a public address. |
+
+`business_email` is **not** invite-only: any company in the world can sign up and create
+an organisation. That is usually what you want for a free tool, but it means strangers'
+system descriptions live on your server, so read the processor note below before you
+choose it.
+
+Two things it does not do. It does not stop somebody registering a domain for a few
+pounds and signing up with that — it raises the bar, it does not close the door. And it
+blocks only consumer-branded domains: the very many companies running Microsoft 365 or
+Google Workspace on their own domain are indistinguishable from any other company and get
+in, which is correct. `npm run check:signup-rules` asserts both directions.
 
 ## 7. A custom domain
 
@@ -170,5 +187,10 @@ sdd-forge --container-name app` when it does.
   footprint tab does not appear and its actions refuse. Leave it that way until domains
   are verified — otherwise one tenant can point the scanner at a site they do not own, and
   the requests carry your address.
+- **On `business_email`, you become a data processor.** Strangers' security policies and
+  unpublished system descriptions on your infrastructure means a privacy policy, terms,
+  a route to deletion, and somebody who notices when a customer asks for their data back.
+  `invite_only` keeps the list of whose data you hold to people you chose, which is a much
+  smaller promise to keep. You can start there and change one variable later.
 - **Set a billing alarm.** AWS Budgets, a threshold you would notice. It costs nothing and
   it is the difference between a surprise and a disaster.

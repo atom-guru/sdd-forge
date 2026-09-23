@@ -9,6 +9,8 @@
  * So it ships off. The code, the rules and the checks all stay; nothing is
  * reachable until FEATURE_PUBLIC_FOOTPRINT is set.
  */
+import type { SignupMode } from "./signup";
+
 const on = (value: string | undefined) =>
   ["1", "true", "yes", "on"].includes((value ?? "").trim().toLowerCase());
 
@@ -16,12 +18,20 @@ export const publicFootprintEnabled = () => on(process.env.FEATURE_PUBLIC_FOOTPR
 
 /**
  * Who may sign in.
- *  open         — anyone with an email address (the default, right for self-hosting)
- *  invite_only  — existing users, people holding an invitation, and anyone at a
- *                 domain in ALLOWED_SIGNUP_DOMAINS
+ *  open            — anyone with an email address (the default, right for self-hosting)
+ *  business_email  — anyone at a company domain; consumer and throwaway mailboxes are
+ *                    turned away. Existing users and invitation holders always get in.
+ *  invite_only     — existing users, invitation holders, and ALLOWED_SIGNUP_DOMAINS only
  */
-export const signupMode = (): "open" | "invite_only" =>
-  (process.env.SIGNUP_MODE ?? "").trim().toLowerCase() === "invite_only" ? "invite_only" : "open";
+export const signupMode = (): SignupMode => {
+  const raw = (process.env.SIGNUP_MODE ?? "").trim().toLowerCase();
+  return raw === "invite_only" || raw === "business_email" ? raw : "open";
+};
+
+/** Consumer domains this installation blocks on top of the built-in list. */
+export const extraBlockedEmailDomains = () =>
+  (process.env.EXTRA_BLOCKED_EMAIL_DOMAINS ?? "")
+    .split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
 
 export const allowedSignupDomains = () =>
   (process.env.ALLOWED_SIGNUP_DOMAINS ?? "")

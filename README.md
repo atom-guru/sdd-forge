@@ -182,10 +182,17 @@ cost more and give you IAM roles and a secret store in exchange.
 
 ### Who can get in
 
-`SIGNUP_MODE=invite_only` limits sign-in to people who already have an account, hold an
-unexpired invitation, or use an address at a domain in `ALLOWED_SIGNUP_DOMAINS`. The
-default is open, which is right when you are the only one who can reach the server and
-wrong the moment it has a public address.
+`SIGNUP_MODE` is `open` by default, which is right when you are the only one who can reach
+the server and wrong the moment it has a public address.
+
+`invite_only` allows existing users, anyone holding an unexpired invitation, and the
+domains in `ALLOWED_SIGNUP_DOMAINS`. `business_email` allows all of those plus anyone at a
+company domain, turning away consumer mailboxes and throwaway services — while letting
+through the many companies that run Microsoft 365 or Google Workspace on their own domain,
+who look like any other company and should.
+
+An invitation always outranks the rule: if you deliberately invite a consultant using a
+personal address, they get in. `npm run check:signup-rules` asserts the whole table.
 
 ### Multi-tenancy
 
@@ -228,6 +235,7 @@ src/lib/export/docx.ts    Word out
 src/app/                  the screens
 scripts/seed.ts           a worked example that is wrong on purpose
 scripts/check-fetch-guard.ts   asserts which addresses the fetcher refuses
+scripts/check-signup-rules.ts  asserts who may ask for a sign-in link
 ```
 
 ## Licence
