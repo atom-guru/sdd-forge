@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireProject } from "@/lib/tenant";
 import { loadContext } from "@/lib/checks/run";
+import { publicFootprintEnabled } from "@/lib/features";
 import { DC_CRITERIA } from "@/lib/criteria";
 import { words, plain } from "@/lib/checks/text";
 import { Bar, Card, PageHeader, Severity } from "@/components/ui";
@@ -41,7 +42,9 @@ export default async function Overview({ params }: { params: Promise<{ org: stri
     controls: data.controls.length, coverage: covered.length, applicable: data.applicableCriteria.length,
     vendors: data.vendors.length, cuecs: data.cuecs.length,
     docs: data.documents.length, high: open.filter((f) => f.severity === "high").length,
-    publicPages: data.publicSources.filter((s) => s.status === "ok").length,
+    publicPages: publicFootprintEnabled()
+      ? data.publicSources.filter((s) => s.status === "ok").length
+      : -1,   // -1 means "do not suggest it"
     base,
   });
 
@@ -179,7 +182,7 @@ function nextSteps(x: {
       href: `${x.base}/documents`,
     });
   }
-  if (!x.publicPages) {
+  if (x.publicPages === 0) {
     out.push({
       title: "Read your own public pages",
       why: "Your trust page and subprocessor list are already promises. Customers read them, and so will your auditor.",

@@ -12,19 +12,25 @@ const TABS = [
   { href: "/cuecs", label: "User entity controls" },
   { href: "/log", label: "Incidents & changes" },
   { href: "/documents", label: "Documents" },
-  { href: "/public", label: "Public footprint" },
   { href: "/checks", label: "Checks" },
   { href: "/versions", label: "Versions & sign-off" },
   { href: "/team", label: "People" },
   { href: "/scope", label: "Scope" },
 ];
 
-export function ProjectTabs({ base, openFindings }: { base: string; openFindings: number }) {
+export function ProjectTabs({ base, openFindings, showPublic }: {
+  base: string; openFindings: number; showPublic: boolean;
+}) {
   const path = usePathname();
+  const tabs = showPublic
+    ? TABS.flatMap((t) => (t.href === "/documents"
+        ? [t, { href: "/public", label: "Public footprint" }]
+        : [t]))
+    : TABS;
   return (
     <nav className="scroll-x" style={{ borderBottom: "1px solid var(--border)" }}>
       <div style={{ display: "flex", gap: 2, minWidth: "max-content" }}>
-        {TABS.map((t) => {
+        {tabs.map((t) => {
           const href = `${base}${t.href}`;
           const active = t.href === "" ? path === base : path.startsWith(href);
           return (

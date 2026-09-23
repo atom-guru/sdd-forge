@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { publicClaims, publicSources, vendors } from "@/db/schema";
 import { atLeast, requireProject } from "@/lib/tenant";
 import { aiConfigured } from "@/lib/ai";
+import { publicFootprintEnabled } from "@/lib/features";
 import { CLAIM_LABEL } from "@/lib/public/extract";
 import { Card, Empty, Field, Notice, PageHeader } from "@/components/ui";
 import { ScanPanel } from "./scan-panel";
@@ -18,6 +20,8 @@ const KIND_LABEL: Record<string, string> = {
 export default async function PublicFootprint({
   params,
 }: { params: Promise<{ org: string; project: string }> }) {
+  if (!publicFootprintEnabled()) notFound();
+
   const { org, project: slug } = await params;
   const ctx = await requireProject(org, slug);
   const base = `/o/${org}/p/${slug}`;

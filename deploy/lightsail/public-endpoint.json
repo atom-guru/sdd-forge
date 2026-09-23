@@ -1,0 +1,12 @@
+{
+  "containerName": "app",
+  "containerPort": 3100,
+  "healthCheck": {
+    "path": "/login",
+    "successCodes": "200-299",
+    "intervalSeconds": 30,
+    "timeoutSeconds": 5,
+    "healthyThreshold": 2,
+    "unhealthyThreshold": 3
+  }
+}

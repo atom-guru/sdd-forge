@@ -1,100 +1,160 @@
-# Deploying on AWS
+# Deploying on AWS Lightsail
 
-One container, one database, one bucket. Nothing here is unusual, and none of it needs
-a platform team.
+One container, one managed database, one bucket. About **$25 a month**, and the whole
+thing is four commands once the accounts exist.
 
-## What you need
-
-| Thing | Why |
+| | Monthly |
 |---|---|
-| RDS for PostgreSQL 15+ | Everything is stored here. `db.t4g.small` is ample to start. |
-| ECS Fargate service or App Runner | Runs the container. 0.5 vCPU / 1 GB is enough for a few hundred users. |
-| Application Load Balancer + ACM certificate | TLS, and the health check. |
-| S3 bucket | Uploaded policies and matrices. Versioning on, public access blocked. |
-| SES, verified domain | Sign-in and invitation emails. |
-| Secrets Manager or SSM Parameter Store | `SESSION_SECRET`, database password, any API key. |
+| Lightsail container service, `micro`, 1 node | ~$10 |
+| Lightsail managed PostgreSQL, `micro` | ~$15 |
+| S3 for uploads + SES for email | under $1 at this size |
 
-Keep all of it in one region, in a VPC with the database on private subnets.
+Lightsail was chosen for cost and simplicity. Two things it does not do, which shape the
+steps below: **a container has no persistent disk**, so uploads must go to S3 or they
+disappear on the next deployment; and **a container cannot assume an IAM role**, so S3 and
+SES need the access keys of a narrowly-scoped user.
 
-## Environment
+---
 
-```
-DATABASE_URL=postgres://user:pass@your-rds-endpoint:5432/sdd
-SESSION_SECRET=<48 random bytes, base64url>
-APP_URL=https://sdd.yourcompany.com
-
-SMTP_HOST=email-smtp.us-east-1.amazonaws.com
-SMTP_PORT=587
-SMTP_USER=<SES SMTP username>
-SMTP_PASS=<SES SMTP password>
-MAIL_FROM="SDD Forge <no-reply@yourcompany.com>"
-
-S3_BUCKET=your-sdd-uploads
-AWS_REGION=us-east-1
-
-# Optional. Without it everything works except the AI contradiction pass.
-ANTHROPIC_API_KEY=
-
-# Optional. Restricts who may create an organisation.
-ALLOWED_SIGNUP_DOMAINS=yourcompany.com
-```
-
-Generate the secret with:
+## 1. The database
 
 ```bash
-node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+aws lightsail get-relational-database-blueprints --query 'blueprints[?engine==`postgres`].[blueprintId,engineVersionDescription]' --output table
 ```
 
-## Build and push
+Pick the newest PostgreSQL blueprint from that list, then:
 
 ```bash
-docker build -t sdd-forge .
-aws ecr get-login-password | docker login --username AWS --password-stdin <account>.dkr.ecr.<region>.amazonaws.com
-docker tag sdd-forge <account>.dkr.ecr.<region>.amazonaws.com/sdd-forge:latest
-docker push <account>.dkr.ecr.<region>.amazonaws.com/sdd-forge:latest
+aws lightsail create-relational-database \
+  --relational-database-name sdd-db \
+  --availability-zone us-east-1a \
+  --relational-database-blueprint-id <blueprint-id-from-above> \
+  --relational-database-bundle-id micro_2_0 \
+  --master-database-name sdd \
+  --master-username sdd \
+  --master-user-password '<a long random password>'
 ```
 
-## Migrate
-
-Run once per deploy, before the new task set takes traffic. An ECS one-off task on the
-same image and subnets is the simplest way:
+It takes a few minutes. When it is ready, get the endpoint:
 
 ```bash
-npm run db:migrate
+aws lightsail get-relational-database --relational-database-name sdd-db \
+  --query 'relationalDatabase.masterEndpoint'
 ```
 
-Migrations are additive. Nothing in `drizzle/` drops a column.
+Turn on automatic backups in the Lightsail console and pick a retention window. A system
+description is a year of several people's work.
 
-## Outbound access, and why it is worth thinking about
+## 2. The bucket and the user
 
-The public-footprint scan fetches pages from domains a tenant types in. That is the point of the feature, and
-it is also the one place where a tenant can influence what your servers connect to.
+```bash
+aws s3 mb s3://your-sdd-uploads
+aws s3api put-public-access-block --bucket your-sdd-uploads \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+```
 
-The application already refuses the dangerous cases: it resolves every hostname before connecting, rejects
-private, loopback, link-local and carrier-grade-NAT addresses — including `169.254.169.254` — and then
-connects to the address it checked rather than re-resolving, so DNS cannot answer differently the second time.
-Redirects are followed by hand, three deep, and each hop goes through the same check.
+Then create an IAM user with `deploy/lightsail/iam-policy.json` and nothing else — edit the
+bucket name in it first — and keep its access key for the environment file. These are the
+only long-lived credentials in the system; rotate them on a schedule.
 
-Two things are still worth doing at the infrastructure level:
+## 3. Email
 
-- **Run the tasks in private subnets behind a NAT gateway.** Then even a bug in the checks above cannot reach
-  anything in your VPC.
-- **Do not attach a role with more permission than the task needs.** IMDSv2 is required on current ECS
-  configurations and the scan cannot reach it, but least privilege costs nothing.
+Verify your sending domain in SES, add the DKIM records it gives you, and **request
+production access** — a sandboxed account can only send to addresses you have verified,
+which means invitations silently fail for everyone else. Create SMTP credentials, not API
+keys; the application speaks SMTP.
 
-If your security posture does not allow arbitrary outbound HTTPS at all, the feature degrades cleanly: leave
-the domain list empty and the scan never runs. Every other check works without it.
+## 4. The container service
 
-## The bits people get wrong
+```bash
+aws lightsail create-container-service --service-name sdd-forge --power micro --scale 1
+```
 
-- **Give the task role S3 access rather than putting keys in the environment.** The
-  app uses the default credential chain.
-- **`APP_URL` has to be the address people actually use.** Sign-in and invitation
-  links are built from it, and a wrong value produces links that go nowhere.
-- **Health check `/login`.** It is the only page that touches neither the session nor
-  the tenant.
-- **Back up RDS and turn on bucket versioning.** A system description is a year of
-  several people's work.
-- **Uploaded documents are as sensitive as the description.** They are somebody's
-  security policies. Keep the bucket private and encrypted, and keep retention short
-  enough that an old draft is not a liability.
+Copy the environment file and fill it in:
+
+```bash
+cp deploy/lightsail/env.production.example deploy/lightsail/.env.production
+```
+
+Two values people get wrong. `APP_URL` must be the address people actually use — sign-in
+and invitation links are built from it, and a wrong value produces links that go nowhere.
+Leave `ANTHROPIC_API_KEY` blank: each organisation adds its own key in Settings, so nobody
+else's AI usage lands on your bill.
+
+## 5. Migrate, then deploy
+
+Make the database publicly reachable for a moment, run the migrations from your own
+machine, and close it again:
+
+```bash
+aws lightsail update-relational-database --relational-database-name sdd-db --publicly-accessible
+DATABASE_URL='postgres://sdd:PASSWORD@<endpoint>:5432/sdd' npm run db:migrate
+aws lightsail update-relational-database --relational-database-name sdd-db --no-publicly-accessible
+```
+
+Then:
+
+```bash
+./deploy/lightsail/deploy.sh
+```
+
+It builds for `linux/amd64` — without that flag an image built on an Apple Silicon Mac
+deploys cleanly and then fails to start with no useful message — pushes it, renders the
+container definition from your environment file, and starts the deployment. Five minutes.
+
+```bash
+aws lightsail get-container-services --service-name sdd-forge \
+  --query 'containerServices[0].{state:state,url:url}'
+```
+
+## 6. First sign-in
+
+Open the URL it prints and sign in with an address at a domain in
+`ALLOWED_SIGNUP_DOMAINS`. With `SIGNUP_MODE=invite_only`, everyone else needs either an
+invitation or an existing account — so the tool is usable by the people you invite and
+closed to everybody else.
+
+## 7. A custom domain, when you want one
+
+```bash
+aws lightsail create-certificate --certificate-name sdd-cert \
+  --domain-name sdd.yourdomain.com
+# add the validation CNAME it prints to your DNS, wait for it to issue, then:
+aws lightsail update-container-service --service-name sdd-forge \
+  --public-domain-names '{"sdd-cert":["sdd.yourdomain.com"]}'
+```
+
+Point a CNAME at the container service URL, then change `APP_URL` and deploy again.
+
+---
+
+## Updating
+
+```bash
+git pull
+npm run db:migrate     # only when drizzle/ has something new
+./deploy/lightsail/deploy.sh
+```
+
+Lightsail keeps the previous deployment running until the new one passes its health check,
+and rolls back if it does not. Read `aws lightsail get-container-log --service-name
+sdd-forge --container-name app` when it does.
+
+## What to watch
+
+- **Secrets are visible in the Lightsail console.** A container deployment carries its
+  environment in plain text; anyone with account access can read `DATABASE_URL` and
+  `SESSION_SECRET`. Keep the account's own access tight, and treat `.env.production` as a
+  secret file — it is gitignored for that reason. If this becomes unacceptable, ECS with
+  Secrets Manager is the upgrade path, at roughly twice the cost.
+- **One node means one point of failure.** `--scale 2` doubles the container cost and
+  removes it. Nothing in the application holds state in memory, so it scales sideways
+  without changes.
+- **Changing `SESSION_SECRET` signs everybody out.** That is how you end every session in
+  a hurry if a laptop goes missing.
+- **Reading public pages is off.** `FEATURE_PUBLIC_FOOTPRINT` is unset, so the Public
+  footprint tab does not appear and its actions refuse. Leave it that way until domains
+  are verified — otherwise one tenant can point the scanner at a site they do not own, and
+  the requests carry your address.
+- **Set a billing alarm.** AWS Budgets, a threshold you would notice. It costs nothing and
+  it is the difference between a surprise and a disaster.

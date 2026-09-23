@@ -8,6 +8,17 @@ import { newId } from "@/lib/ids";
 import { claimFingerprint } from "@/lib/public/extract";
 import { normaliseDomain, scanDomain, scanUrl, type ScannedPage } from "@/lib/public/discover";
 import { assertRole, logAction, requireProject } from "@/lib/tenant";
+import { publicFootprintEnabled } from "@/lib/features";
+
+/**
+ * Every action checks for itself. A server action is an endpoint: hiding the
+ * page that calls it does not stop a POST from reaching it.
+ */
+function assertEnabled() {
+  if (!publicFootprintEnabled()) {
+    throw new Error("Reading public pages is switched off on this installation.");
+  }
+}
 
 export type ScanResult = {
   error?: string;
@@ -76,6 +87,8 @@ export async function saveDomains(orgSlug: string, projectSlug: string, form: Fo
 export async function scanOneDomain(
   orgSlug: string, projectSlug: string, domain: string, rescan: boolean,
 ): Promise<ScanResult> {
+  assertEnabled();
+  assertEnabled();
   const ctx = await requireProject(orgSlug, projectSlug);
   try {
     assertRole(ctx.role, "editor", "read the public pages");
@@ -117,6 +130,7 @@ export async function scanOneDomain(
 export async function addUrl(
   orgSlug: string, projectSlug: string, url: string,
 ): Promise<ScanResult> {
+  assertEnabled();
   const ctx = await requireProject(orgSlug, projectSlug);
   try {
     assertRole(ctx.role, "editor", "read the public pages");
@@ -141,6 +155,7 @@ export type ResearchResult = { error?: string; summary?: string; claims?: number
 export async function researchFootprint(
   orgSlug: string, projectSlug: string, beyondOwnDomains: boolean,
 ): Promise<ResearchResult> {
+  assertEnabled();
   const ctx = await requireProject(orgSlug, projectSlug);
   try {
     assertRole(ctx.role, "editor", "run the search");
@@ -209,6 +224,7 @@ export async function researchFootprint(
 }
 
 export async function setSourceIncluded(orgSlug: string, projectSlug: string, form: FormData) {
+  assertEnabled();
   const ctx = await requireProject(orgSlug, projectSlug);
   assertRole(ctx.role, "editor", "change what the checks read");
   await db.update(publicSources)
@@ -221,6 +237,7 @@ export async function setSourceIncluded(orgSlug: string, projectSlug: string, fo
 }
 
 export async function removeSource(orgSlug: string, projectSlug: string, form: FormData) {
+  assertEnabled();
   const ctx = await requireProject(orgSlug, projectSlug);
   assertRole(ctx.role, "editor", "remove a page");
   await db.delete(publicSources).where(and(
@@ -231,6 +248,7 @@ export async function removeSource(orgSlug: string, projectSlug: string, form: F
 }
 
 export async function triageClaim(orgSlug: string, projectSlug: string, form: FormData) {
+  assertEnabled();
   const ctx = await requireProject(orgSlug, projectSlug);
   assertRole(ctx.role, "contributor", "triage a claim");
   const status = String(form.get("status"));
@@ -244,6 +262,7 @@ export async function triageClaim(orgSlug: string, projectSlug: string, form: Fo
 
 /** Push a subprocessor we found publicly straight into the register. */
 export async function addVendorFromClaim(orgSlug: string, projectSlug: string, form: FormData) {
+  assertEnabled();
   const ctx = await requireProject(orgSlug, projectSlug);
   assertRole(ctx.role, "editor", "change the subservice register");
 

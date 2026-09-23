@@ -7,3 +7,7 @@ storage/
 .DS_Store
 next-env.d.ts
 tsconfig.tsbuildinfo
+
+# Rendered at deploy time and full of secrets.
+deploy/lightsail/containers.json
+deploy/lightsail/.env.production

@@ -2,7 +2,8 @@
 
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { loginTokens } from "@/db/schema";
+import { invitations, loginTokens, users } from "@/db/schema";
+import { allowedSignupDomains, signupMode } from "@/lib/features";
 import { newId, newToken } from "@/lib/ids";
 import { magicLinkEmail, sendMail } from "@/lib/mail";
 
@@ -14,12 +15,35 @@ export async function requestLink(_prev: LoginState, form: FormData): Promise<Lo
     return { error: "That does not look like an email address." };
   }
 
-  const allowed = (process.env.ALLOWED_SIGNUP_DOMAINS ?? "")
-    .split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
-  if (allowed.length && !allowed.includes(email.split("@")[1])) {
-    // Say which domains are allowed — this is a self-hosted tool, not a public
-    // service, and a vague error here only wastes somebody's afternoon.
+  const allowed = allowedSignupDomains();
+  const atAllowedDomain = allowed.includes(email.split("@")[1]);
+
+  if (allowed.length && !atAllowedDomain && signupMode() === "open") {
+    // Say which domains are allowed — on a self-hosted install this is a
+    // configuration mistake, and a vague error only wastes somebody's afternoon.
     return { error: `This installation only accepts addresses at ${allowed.join(", ")}.` };
+  }
+
+  if (signupMode() === "invite_only" && !atAllowedDomain) {
+    // Three ways in: you already have an account, somebody invited you, or you
+    // are at a domain this installation trusts.
+    const [known] = await db.select({ id: users.id }).from(users)
+      .where(eq(users.email, email)).limit(1);
+    if (!known) {
+      const [invited] = await db.select({ id: invitations.id }).from(invitations)
+        .where(and(
+          eq(invitations.email, email),
+          isNull(invitations.acceptedAt),
+          isNull(invitations.revokedAt),
+          gt(invitations.expiresAt, new Date()),
+        )).limit(1);
+      if (!invited) {
+        return {
+          error: "This installation is invite-only. Ask whoever runs it to invite you, " +
+                 "and use the link in that email rather than this form.",
+        };
+      }
+    }
   }
 
   // One live link at a time, so a forwarded old email cannot be replayed.

@@ -74,7 +74,8 @@ Any two versions can be shown as a redline.
 ### Checks, and what they actually find
 
 39 rules read the description against your control matrix, your registers, your
-policies, your own website, the assertion, last year's description, and itself. Each finding quotes both
+policies, the assertion, last year's description, and itself — plus your own website when
+the public-footprint feature is switched on. Each finding quotes both
 halves, so you can judge it in seconds and go straight to the place that needs
 editing.
 
@@ -95,6 +96,12 @@ Anything a rule stops reporting is closed as fixed rather than deleted, so the r
 of what was once wrong survives.
 
 ### What you have already published
+
+> **Off by default.** This reads pages from domains a tenant types in, which needs
+> domain-ownership verification before it is safe on a shared host — otherwise one
+> tenant can point your servers at a site they do not own, and the requests carry your
+> address. Set `FEATURE_PUBLIC_FOOTPRINT=true` to turn it on where the people using the
+> installation are colleagues.
 
 Your trust page, security page, privacy notice, subprocessor list, SLA and status page are promises you have
 already made. Customers read them. So does your service auditor. Nothing checks them against the description,
@@ -163,24 +170,22 @@ Uploaded text is fenced and identified to the model as data, not instruction.
 
 ## Running it on AWS
 
-The app is one container.
+The app is one container. **[DEPLOY.md](DEPLOY.md)** is a Lightsail runbook that comes to
+about $25 a month — a container service, a managed PostgreSQL instance, a bucket and SES —
+with a script that builds, pushes and deploys in one command.
 
-- **Compute** — ECS Fargate or App Runner behind an ALB. The image is built from the
-  `Dockerfile` here and runs Next.js in standalone mode on port 3100.
-- **Database** — RDS for PostgreSQL. Point `DATABASE_URL` at it and run
-  `npm run db:migrate` once per deploy.
-- **Uploads** — set `S3_BUCKET` and the app writes there with SSE; leave it unset and
-  it writes to `./storage` on disk.
-- **Outbound access** — the public-footprint scan makes outbound HTTPS requests to the
-  domains a tenant lists. Run the tasks in private subnets behind a NAT gateway, and see
-  the egress note in DEPLOY.md.
-- **Email** — SES SMTP credentials in `SMTP_*`. Without them, sign-in and invitation
-  links are printed to the log, which is right on a laptop and wrong in production.
-- **Secrets** — `SESSION_SECRET` and any API key belong in Secrets Manager or SSM
-  Parameter Store, injected as environment variables. Changing `SESSION_SECRET` signs
-  everybody out, which is how you end every session in a hurry.
+ECS Fargate or App Runner work identically from the application's side: build the
+`Dockerfile`, point `DATABASE_URL` at RDS, run `npm run db:migrate`, set `S3_BUCKET`. They
+cost more and give you IAM roles and a secret store in exchange.
 
 `docker compose up` runs the whole thing locally, database included.
+
+### Who can get in
+
+`SIGNUP_MODE=invite_only` limits sign-in to people who already have an account, hold an
+unexpired invitation, or use an address at a domain in `ALLOWED_SIGNUP_DOMAINS`. The
+default is open, which is right when you are the only one who can reach the server and
+wrong the moment it has a public address.
 
 ### Multi-tenancy
 

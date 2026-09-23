@@ -13,6 +13,7 @@ import {
   publicClaims, publicSources, sections, systemChanges, vendors,
 } from "@/db/schema";
 import { criteriaFor } from "@/lib/criteria";
+import { publicFootprintEnabled } from "@/lib/features";
 import { newId } from "@/lib/ids";
 import { structureRules } from "./rules/structure";
 import { languageRules } from "./rules/language";
@@ -60,7 +61,8 @@ function available(ctx: CheckContext) {
     assertion: ctx.documents.some((d) => d.docType === "assertion" && d.text)
       || !!ctx.sections.find((s) => s.key === "assertion" && s.contentMd.trim().length > 80),
     prior: ctx.documents.some((d) => d.docType === "prior_sdd" && d.text),
-    public: ctx.publicSources.some((s) => s.includeInChecks && s.status === "ok"),
+    public: publicFootprintEnabled()
+      && ctx.publicSources.some((s) => s.includeInChecks && s.status === "ok"),
   };
 }
 
@@ -132,7 +134,9 @@ function missingLabel(missing: string[]) {
     policies: "no policy uploaded yet",
     assertion: "no assertion written or uploaded yet",
     prior: "last year's description has not been uploaded",
-    public: "your public pages have not been scanned yet",
+    public: publicFootprintEnabled()
+      ? "your public pages have not been scanned yet"
+      : "reading public pages is switched off on this installation",
   };
   return missing.map((m) => names[m] ?? m).join("; ");
 }

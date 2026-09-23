@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { findings } from "@/db/schema";
 import { requireProject } from "@/lib/tenant";
 import { ProjectTabs } from "./tabs";
+import { publicFootprintEnabled } from "@/lib/features";
 
 export default async function ProjectLayout(
   { children, params }: { children: React.ReactNode; params: Promise<{ org: string; project: string }> },
@@ -31,7 +32,7 @@ export default async function ProjectLayout(
         </span>
       </div>
 
-      <ProjectTabs base={base} openFindings={open.length} />
+      <ProjectTabs base={base} openFindings={open.length} showPublic={publicFootprintEnabled()} />
 
       <div style={{ marginTop: 22 }}>{children}</div>
     </>
