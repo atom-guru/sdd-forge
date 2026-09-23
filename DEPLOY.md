@@ -114,17 +114,31 @@ Open the URL it prints and sign in with an address at a domain in
 invitation or an existing account — so the tool is usable by the people you invite and
 closed to everybody else.
 
-## 7. A custom domain, when you want one
+## 7. A custom domain
+
+Set `APP_DOMAIN` in `.env.production`, then:
 
 ```bash
-aws lightsail create-certificate --certificate-name sdd-cert \
-  --domain-name sdd.yourdomain.com
-# add the validation CNAME it prints to your DNS, wait for it to issue, then:
-aws lightsail update-container-service --service-name sdd-forge \
-  --public-domain-names '{"sdd-cert":["sdd.yourdomain.com"]}'
+./deploy/lightsail/domain.sh
 ```
 
-Point a CNAME at the container service URL, then change `APP_URL` and deploy again.
+It requests the certificate and prints the DNS record that validates it. Add that record,
+run the script again, and it attaches the certificate and prints the CNAME to point at the
+service. Run it as many times as you like — it picks up where it left off.
+
+Then set `APP_URL=https://<your domain>` and deploy again. Sign-in and invitation links
+are built from `APP_URL`, so until you change it they keep pointing at the Lightsail
+address.
+
+A note on the two domains, because they are easy to conflate:
+
+| | What it is |
+|---|---|
+| `APP_DOMAIN` / `APP_URL` | Where the application lives |
+| `ALLOWED_SIGNUP_DOMAINS` | Where your people's **email** lives |
+| SES verified domain | Where invitation email is **sent from** |
+
+They do not have to match, and often do not. What matters is that each one is right.
 
 ---
 
