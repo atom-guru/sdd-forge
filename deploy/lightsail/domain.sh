@@ -15,7 +15,12 @@ ENV_FILE="$HERE/.env.production"
 [ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE — copy env.production.example to it first."; exit 1; }
 command -v aws >/dev/null || { echo "The AWS CLI is not installed."; exit 1; }
 
-set -a; . "$ENV_FILE"; set +a
+# Read the file into shell variables WITHOUT exporting them. `set -a` here would
+# export AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY — the application's own
+# narrowly-scoped user — into the environment, and every aws command below would
+# silently run as that user instead of you. It fails with a bare AccessDenied on
+# a Lightsail call, which is a long way from the cause.
+. "$ENV_FILE"
 : "${SERVICE_NAME:?SERVICE_NAME is not set in .env.production}"
 : "${AWS_REGION:?AWS_REGION is not set in .env.production}"
 : "${APP_DOMAIN:?APP_DOMAIN is not set in .env.production, e.g. sdd.example.com}"
@@ -23,9 +28,14 @@ set -a; . "$ENV_FILE"; set +a
 CERT_NAME="${SERVICE_NAME}-cert"
 aws() { command aws --region "$AWS_REGION" "$@"; }
 
+# A certificate that does not exist comes back as an empty list, and the CLI
+# prints that as the literal string "None" with a zero exit code — so checking
+# only for a failed call silently decides the certificate already exists.
 status_of() {
-  aws lightsail get-certificates --certificate-name "$CERT_NAME" \
-    --query 'certificates[0].certificateDetail.status' --output text 2>/dev/null || echo "NONE"
+  local out
+  out=$(aws lightsail get-certificates --certificate-name "$CERT_NAME" \
+    --query 'certificates[0].certificateDetail.status' --output text 2>/dev/null) || out=""
+  case "$out" in ""|"None"|"null") echo "NONE" ;; *) echo "$out" ;; esac
 }
 
 STATUS=$(status_of)
@@ -42,12 +52,12 @@ if [ "$STATUS" != "ISSUED" ]; then
   echo "    Add this record to the DNS for $APP_DOMAIN, then run this script again:"
   echo
   aws lightsail get-certificates --certificate-name "$CERT_NAME" \
-    --query 'certificates[0].certificateDetail.domainValidationRecords[].[dnsRecordCreationState.code,name,type,value]' \
-    --output text | while read -r state name type value; do
-      printf '      %-6s %s\n' "type:" "$type"
-      printf '      %-6s %s\n' "name:" "$name"
-      printf '      %-6s %s\n' "value:" "$value"
-      [ "$state" = "SUCCEEDED" ] && echo "      (AWS reports this one already in place)"
+    --query 'certificates[0].certificateDetail.domainValidationRecords[].[resourceRecord.type,resourceRecord.name,resourceRecord.value,dnsRecordCreationState.code]' \
+    --output text | while read -r type name value state; do
+      printf '      %-7s %s\n' "type:" "$type"
+      printf '      %-7s %s\n' "name:" "$name"
+      printf '      %-7s %s\n' "value:" "$value"
+      [ "$state" = "SUCCEEDED" ] && echo "      (Lightsail has already added this one for you)"
       echo
     done
   echo "    Validation usually completes within about half an hour of the record appearing."

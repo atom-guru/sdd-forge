@@ -13,8 +13,21 @@ ENV_FILE="$HERE/.env.production"
 [ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE — copy env.production.example to it first."; exit 1; }
 command -v aws >/dev/null || { echo "The AWS CLI is not installed."; exit 1; }
 command -v docker >/dev/null || { echo "Docker is not installed or not running."; exit 1; }
+# The AWS CLI cannot push an image on its own. Without this plugin it fails with
+# one line about a missing plugin, which is easy to lose in build output.
+command -v lightsailctl >/dev/null || {
+  echo "The Lightsail Control plugin is missing — the AWS CLI needs it to push images."
+  echo "  macOS:  brew install aws/tap/lightsailctl"
+  echo "  Linux:  https://lightsail.aws.amazon.com/ls/docs/en_us/articles/amazon-lightsail-install-software"
+  exit 1
+}
 
-set -a; . "$ENV_FILE"; set +a
+# Read the file into shell variables WITHOUT exporting them. `set -a` here would
+# export AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY — the application's own
+# narrowly-scoped user — into the environment, and every aws command below would
+# silently run as that user instead of you. It fails with a bare AccessDenied on
+# a Lightsail call, which is a long way from the cause.
+. "$ENV_FILE"
 : "${SERVICE_NAME:?SERVICE_NAME is not set in .env.production}"
 : "${AWS_REGION:?AWS_REGION is not set in .env.production}"
 : "${DATABASE_URL:?DATABASE_URL is not set in .env.production}"
@@ -28,17 +41,36 @@ if [ -z "${S3_BUCKET:-}" ]; then
   [ "$reply" = "y" ] || exit 1
 fi
 
+# lightsailctl looks for the Docker daemon at the default socket path, which
+# Docker Desktop on macOS does not use. Without this it fails with "Cannot
+# connect to the Docker daemon" even though every docker command works.
+if [ -z "${DOCKER_HOST:-}" ]; then
+  DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)
+  [ -n "$DOCKER_HOST" ] && export DOCKER_HOST && echo "==> Docker at $DOCKER_HOST"
+fi
+
 echo "==> Building for linux/amd64"
 # Lightsail runs x86. An image built on an Apple Silicon Mac without this flag
 # deploys cleanly and then fails to start, with no useful message.
 docker build --platform linux/amd64 -t "$SERVICE_NAME:latest" .
 
 echo "==> Pushing to Lightsail"
-PUSH_OUTPUT=$(aws lightsail push-container-image \
+# Captured so the image reference can be read out of it — but printed first and
+# on failure too, because a push error swallowed by a variable is a deploy that
+# stops with no explanation.
+PUSH_LOG=$(mktemp)
+if ! aws lightsail push-container-image \
   --region "$AWS_REGION" \
   --service-name "$SERVICE_NAME" \
   --label app \
-  --image "$SERVICE_NAME:latest" 2>&1)
+  --image "$SERVICE_NAME:latest" >"$PUSH_LOG" 2>&1; then
+  echo "The push failed:"
+  cat "$PUSH_LOG"
+  rm -f "$PUSH_LOG"
+  exit 1
+fi
+PUSH_OUTPUT=$(cat "$PUSH_LOG")
+rm -f "$PUSH_LOG"
 echo "$PUSH_OUTPUT"
 
 IMAGE_REF=$(echo "$PUSH_OUTPUT" | sed -n 's/.*Refer to this image as "\([^"]*\)".*/\1/p')
