@@ -34,6 +34,24 @@ command -v lightsailctl >/dev/null || {
 : "${SESSION_SECRET:?SESSION_SECRET is not set in .env.production}"
 : "${APP_URL:?APP_URL is not set in .env.production}"
 
+# A placeholder that reaches production fails at the worst moment — in our case
+# a sender address of no-reply@yourdomain.com, which SES rejected only once
+# somebody tried to sign in.
+PLACEHOLDERS=""
+for var in APP_URL MAIL_FROM ALLOWED_SIGNUP_DOMAINS OPERATOR_EMAILS APP_DOMAIN S3_BUCKET; do
+  value="${!var:-}"
+  case "$value" in
+    *yourdomain.com*|*example.com*|*sdd.example.com*|*REPLACE*)
+      PLACEHOLDERS="$PLACEHOLDERS  $var=$value\n" ;;
+  esac
+done
+if [ -n "$PLACEHOLDERS" ]; then
+  echo "These still hold the values from the example file:"
+  printf "$PLACEHOLDERS"
+  echo "Fix them in $ENV_FILE before deploying."
+  exit 1
+fi
+
 if [ -z "${S3_BUCKET:-}" ]; then
   echo "warning: S3_BUCKET is empty. A Lightsail container has no persistent disk,"
   echo "         so every uploaded file will vanish on the next deployment."

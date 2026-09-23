@@ -19,7 +19,22 @@ function transport() {
   });
 }
 
-export async function sendMail(to: string, subject: string, text: string, html?: string) {
+export type MailResult =
+  | { delivered: true }
+  | { delivered: false; reason: "not_configured" | "failed"; error?: string };
+
+/**
+ * Never throws.
+ *
+ * Sending is the one step that depends on somebody else's service, and the
+ * caller has usually already done something durable by the time it runs — the
+ * sign-in token exists, the invitation row is written. Letting a rejected
+ * message escape as an exception turns a mail problem into a server error page
+ * for the person signing in, which tells them nothing and loses the link.
+ */
+export async function sendMail(
+  to: string, subject: string, text: string, html?: string,
+): Promise<MailResult> {
   const t = transport();
   if (!t) {
     // Not an error. Without SMTP configured the link goes to the server log,
@@ -29,10 +44,23 @@ export async function sendMail(to: string, subject: string, text: string, html?:
     console.log(`subject: ${subject}`);
     console.log(text);
     console.log("────────────────────────────────────────────\n");
-    return { delivered: false as const };
+    return { delivered: false, reason: "not_configured" };
   }
-  await t.sendMail({ from, to, subject, text, html });
-  return { delivered: true as const };
+  try {
+    await t.sendMail({ from, to, subject, text, html });
+    return { delivered: true };
+  } catch (err) {
+    const message = (err as Error).message ?? String(err);
+    // Logged in full so an operator can see the provider's own words, and so a
+    // link that could not be delivered is at least recoverable from the log.
+    console.error("\n─── email could not be sent ───");
+    console.error(`to:      ${to}`);
+    console.error(`from:    ${from}`);
+    console.error(`reason:  ${message}`);
+    console.error(text);
+    console.error("───────────────────────────────\n");
+    return { delivered: false, reason: "failed", error: message };
+  }
 }
 
 export function magicLinkEmail(url: string, orgName?: string) {

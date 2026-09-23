@@ -15,11 +15,19 @@ const fp = (...parts: (string | number | undefined | null)[]) => parts.filter(Bo
 
 export type Piece = { text: string; label: string; where: string };
 
+export /** Eight words. Below that it is a heading or a fragment, not a statement. */
+const MIN_WORDS_TO_COMPARE = 8;
+
+const longEnough = (t: string) => t.trim().split(/\s+/).length >= MIN_WORDS_TO_COMPARE;
+
 export function descriptionPieces(ctx: CheckContext): Piece[] {
   const out: Piece[] = [];
   for (const s of ctx.sections) {
     if (s.focus === "excluded") continue;
     for (const t of sentences(plain(s.contentMd))) {
+      // "**Security of user entity data.**" survives markdown stripping as a
+      // short sentence and then contradicts everything it resembles.
+      if (!longEnough(t)) continue;
       out.push({ text: t, label: s.title, where: `s/${s.key}` });
     }
   }
@@ -74,7 +82,8 @@ export function comparePieces(
 ): FindingDraft[] {
   const out: FindingDraft[] = [];
   const seen = new Set<string>();
-  for (const [la, rb] of candidatePairs(prepare(leftPieces), prepare(rightPieces))) {
+  const usable = (ps: Piece[]) => ps.filter((p) => longEnough(p.text));
+  for (const [la, rb] of candidatePairs(prepare(usable(leftPieces)), prepare(usable(rightPieces)))) {
     const a = la.piece, b = rb.piece;
     const sim = overlapOf(la.tokens, rb.tokens);
     if (sim < 0.4) continue;

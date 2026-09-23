@@ -60,8 +60,23 @@ export function frequencyIn(text: string): { key: string; word: string } | null 
   return null;
 }
 
+/** Every distinct frequency a sentence mentions. */
+export function frequenciesIn(text: string): string[] {
+  const s = (text ?? "").toLowerCase();
+  const found = new Set<string>();
+  for (const f of FREQUENCY_WORDS) {
+    if (f.words.some((w) => s.includes(w))) found.add(f.key);
+  }
+  return [...found];
+}
+
 /** "at least quarterly" and "quarterly" are not a contradiction; "annually" is. */
 export function frequencyConflict(a: string, b: string): { a: string; b: string } | null {
+  // "A penetration test once a year, scanning daily and an access review each
+  // quarter" mentions three, and nothing here can tell which one the other
+  // sentence is about. Reporting the first is a guess dressed as a finding.
+  if (frequenciesIn(a).length > 1 || frequenciesIn(b).length > 1) return null;
+
   const fa = frequencyIn(a), fb = frequencyIn(b);
   if (!fa || !fb || fa.key === fb.key) return null;
   const atLeastA = /at least|no less than|minimum of/i.test(a);

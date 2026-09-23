@@ -4,7 +4,7 @@
  * These are the comments a service auditor sends back on the first read, and
  * they are the cheapest ones to fix before anybody else sees the draft.
  */
-import { FOCUS_WORDS } from "@/lib/profiles";
+import { FOCUS_WORDS, SECTIONS } from "@/lib/profiles";
 import { plain, words } from "../text";
 import type { FindingDraft, Rule } from "../types";
 
@@ -53,6 +53,9 @@ const VAGUE: Pattern[] = [
     why: "Name them. A reader cannot assess a dependency that is not identified.",
     severity: "low" },
 ];
+
+/** Sections written from a register: their length is the register's, not the author's. */
+const GENERATED = new Set(SECTIONS.filter((s) => s.generatedFrom).map((s) => s.key));
 
 const PLACEHOLDER: Pattern[] = [
   { re: /\b(TODO|TBD|TBC|XXX|FIXME|\[insert[^\]]*\]|\[company name\]|lorem ipsum|<[^>]*placeholder[^>]*>)/gi,
@@ -127,9 +130,14 @@ export const languageRules: Rule[] = [
       const out: FindingDraft[] = [];
       for (const s of ctx.sections) {
         if (s.focus === "excluded") continue;
+        // Management's assertion is written in the first person on purpose —
+        // it is management speaking, not a description of them.
+        if (s.key === "assertion") continue;
         const body = plain(s.contentMd);
         if (words(body) < 60) continue;
-        const first = (body.match(/\b(we|our|us)\b/gi) ?? []).length;
+        // Not \b: that matches the "us" in us-east-1 and us-west-2, and then
+        // reports every infrastructure section as writing in the first person.
+        const first = (body.match(/(?<![\w-])(we|our|us)(?![\w-])/gi) ?? []).length;
         const third = (body.match(/\b(the company|the organisation|the organization|management)\b/gi) ?? []).length;
         if (first >= 3 && third >= 3) {
           out.push({
@@ -173,6 +181,10 @@ export const languageRules: Rule[] = [
       ctx.sections
         .filter((s) => {
           if (s.focus === "excluded") return false;
+          // A table of eight user entity controls is finished at 300 words and
+          // will never reach 900. Measuring it against the target only teaches
+          // people to ignore the warning.
+          if (GENERATED.has(s.key)) return false;
           const n = words(plain(s.contentMd));
           const target = s.wordTarget ?? FOCUS_WORDS[s.focus as keyof typeof FOCUS_WORDS];
           return n >= 15 && target > 0 && n < target * 0.4;

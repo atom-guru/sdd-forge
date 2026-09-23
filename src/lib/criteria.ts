@@ -67,7 +67,7 @@ export const CRITERIA: Crit[] = [
   cc("CC8.1", "Authorising, designing, testing and approving changes"),
   cc("CC9.1", "Identifying and mitigating disruptions to business"),
   cc("CC9.2", "Assessing and managing risks from vendors and business partners"),
-  a("A1.1", "Capacity is monitored and demand is planned for"),
+  a("A1.1", "Capacity is monitored and demand is forecast"),
   a("A1.2", "Environmental protections, backup and recovery infrastructure"),
   a("A1.3", "Recovery plans are tested"),
   c("C1.1", "Confidential information is identified and protected"),

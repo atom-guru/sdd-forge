@@ -85,9 +85,14 @@ CNAME_TARGET=${CNAME_TARGET%/}
 echo
 echo "    Last two steps, both yours:"
 echo
+# Most registrars append the zone to whatever you type in the name field, so
+# the full name is the wrong thing to paste. Print the host on its own as well.
+HOST_ONLY=${APP_DOMAIN%%.*}
 echo "    1. Point $APP_DOMAIN at the service:"
 echo "         type:  CNAME"
-echo "         name:  $APP_DOMAIN"
+echo "         name:  $HOST_ONLY          <- host only. Most registrars (GoDaddy,"
+echo "                                       Namecheap, Cloudflare) add the rest."
+echo "                                       The full name is $APP_DOMAIN"
 echo "         value: $CNAME_TARGET"
 echo
 echo "    2. Set APP_URL=https://$APP_DOMAIN in .env.production and deploy again."
