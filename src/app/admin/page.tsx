@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Brand, Card, PageHeader, Shell } from "@/components/ui";
 import { defaultProjectQuota } from "@/lib/operator";
 import { signupMode } from "@/lib/features";
-import { issueInvite, loadAdminData, revokeInvite, setOrgQuota } from "./actions";
+import { issueInvite, loadAdminData, revokeInvite, setInviteOrgQuota, setOrgQuota } from "./actions";
 import { IssueInvite } from "./issue";
 
 export default async function Admin() {
@@ -36,8 +36,9 @@ export default async function Admin() {
               <thead>
                 <tr>
                   <th>Invited</th>
-                  <th style={{ width: 150 }}>Descriptions</th>
-                  <th style={{ width: 130 }}>Expires</th>
+                  <th style={{ width: 120 }}>Descriptions</th>
+                  <th style={{ width: 190 }}>Organisations</th>
+                  <th style={{ width: 120 }}>Expires</th>
                   <th style={{ width: 90 }} />
                 </tr>
               </thead>
@@ -55,6 +56,21 @@ export default async function Admin() {
                       <span className="pill pill-plain">
                         {i.projectQuota === null ? "no limit" : i.projectQuota}
                       </span>
+                    </td>
+                    {/* Set to more than one only for somebody working across
+                        unrelated companies: an organisation each is what keeps
+                        those companies from seeing one another. */}
+                    <td>
+                      <form action={setInviteOrgQuota}
+                            style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <input type="hidden" name="id" value={i.id} />
+                        <input className="input" name="orgQuota" type="number" min="1" max="50"
+                               defaultValue={i.orgQuota} style={{ width: 66, padding: "4px 7px", fontSize: 13 }} />
+                        <button className="btn btn-sm" type="submit">Set</button>
+                        {i.orgsCreated > 0 && (
+                          <span className="faint" style={{ fontSize: 12 }}>{i.orgsCreated} used</span>
+                        )}
+                      </form>
                     </td>
                     <td className="muted" style={{ fontSize: 12.8 }}>
                       {i.expiresAt.toISOString().slice(0, 10)}
@@ -127,23 +143,51 @@ export default async function Admin() {
 
       {settled.length > 0 && (
         <>
-          <h2 style={{ fontSize: 15, margin: "22px 0 8px" }}>Earlier invitations</h2>
+          <h2 style={{ fontSize: 15, margin: "22px 0 4px" }}>Earlier invitations</h2>
+          <p className="muted" style={{ fontSize: 13.3, margin: "0 0 10px" }}>
+            An accepted invitation that has not expired can still be raised: give it another
+            organisation and the person may open one, without being invited a second time.
+          </p>
           <Card pad={0}>
             <table className="data">
               <tbody>
-                {settled.slice(0, 40).map((i) => (
-                  <tr key={i.id}>
-                    <td>{i.email}</td>
-                    <td style={{ width: 150 }}>
-                      <span className="pill pill-plain">
-                        {i.acceptedAt ? "accepted" : i.revokedAt ? "revoked" : "expired"}
-                      </span>
-                    </td>
-                    <td style={{ width: 130 }} className="muted">
-                      {(i.acceptedAt ?? i.revokedAt ?? i.expiresAt).toISOString().slice(0, 10)}
-                    </td>
-                  </tr>
-                ))}
+                {settled.slice(0, 40).map((i) => {
+                  // Revoked means no, and an expired token cannot be redeemed —
+                  // raising either would be a control that does nothing.
+                  const live = !i.revokedAt && i.expiresAt > new Date();
+                  return (
+                    <tr key={i.id}>
+                      <td>{i.email}</td>
+                      <td style={{ width: 130 }}>
+                        <span className="pill pill-plain">
+                          {i.acceptedAt ? "accepted" : i.revokedAt ? "revoked" : "expired"}
+                        </span>
+                      </td>
+                      <td style={{ width: 210 }}>
+                        {live ? (
+                          <form action={setInviteOrgQuota}
+                                style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                            <input type="hidden" name="id" value={i.id} />
+                            <input className="input" name="orgQuota" type="number" min="1" max="50"
+                                   defaultValue={i.orgQuota}
+                                   style={{ width: 66, padding: "4px 7px", fontSize: 13 }} />
+                            <button className="btn btn-sm" type="submit">Set</button>
+                            <span className="faint" style={{ fontSize: 12 }}>
+                              {i.orgsCreated} of {i.orgQuota} used
+                            </span>
+                          </form>
+                        ) : (
+                          <span className="faint" style={{ fontSize: 12 }}>
+                            {i.orgsCreated} of {i.orgQuota} used — invite again to give more
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ width: 120 }} className="muted">
+                        {(i.acceptedAt ?? i.revokedAt ?? i.expiresAt).toISOString().slice(0, 10)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </Card>

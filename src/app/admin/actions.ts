@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { orgs, platformInvites, projects } from "@/db/schema";
 import { newId, newToken } from "@/lib/ids";
+import { raiseOrgAllowance } from "@/lib/invites";
 import { platformInviteEmail, sendMail } from "@/lib/mail";
 import { isOperator } from "@/lib/operator";
 import { logAction, requireUser } from "@/lib/tenant";
@@ -106,6 +107,28 @@ export async function setOrgQuota(form: FormData) {
   await db.update(orgs).set({ projectQuota: quota }).where(eq(orgs.id, orgId));
   await logAction({
     orgId, actorId: user.id, action: "org_quota_changed", meta: { projectQuota: quota },
+  });
+  revalidatePath("/admin");
+}
+
+/**
+ * Give an invitation room for another organisation, rather than revoking it and
+ * inviting again — which would hand somebody a fresh link for an account they
+ * already hold. The rules live in lib/invites.ts beside the rest of the
+ * allowance arithmetic, so a check can exercise them without an operator.
+ */
+export async function setInviteOrgQuota(form: FormData) {
+  const user = await requireOperator();
+  const id = String(form.get("id"));
+  const wanted = Number(String(form.get("orgQuota") ?? "").trim());
+  if (!Number.isInteger(wanted) || wanted < 1 || wanted > 50) return;
+
+  const result = await raiseOrgAllowance(id, wanted);
+  if (!result) return;
+
+  await logAction({
+    orgId: "platform", actorId: user.id, action: "platform_invite_org_quota_changed",
+    target: result.email, meta: { orgQuota: result.orgQuota, orgsCreated: result.orgsCreated },
   });
   revalidatePath("/admin");
 }

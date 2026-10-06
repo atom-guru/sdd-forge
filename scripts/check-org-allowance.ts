@@ -1,13 +1,19 @@
 /**
- * Does an invitation that permits several organisations actually spend down,
- * and stop at the right point? Temporary harness against the local database.
+ * The arithmetic behind one invitation opening an organisation per company.
+ *
+ * It spends down, stops at the right point, can be raised afterwards instead of
+ * reissued, and never gives ground to a revoked or expired invitation. None of
+ * that can be checked without a database — the rules are half SQL — so this runs
+ * against a real one and tidies up after itself.
+ *
+ *   npm run check:org-allowance
  */
 import "dotenv/config";
 import { eq } from "drizzle-orm";
 import { db } from "../src/db";
 import { platformInvites } from "../src/db/schema";
 import { newId, newToken } from "../src/lib/ids";
-import { orgAllowanceFor, spendOrgAllowance } from "../src/lib/invites";
+import { orgAllowanceFor, raiseOrgAllowance, spendOrgAllowance } from "../src/lib/invites";
 
 // This writes rows, so it refuses to run anywhere but a local database. It
 // cleans up after itself, but "it cleans up" is not a reason to let a check
@@ -64,6 +70,22 @@ async function main() {
   check("a spent invitation offers nothing more", after.remaining, 0);
   check("and no invitation is returned", after.invite, null);
 
+  console.log(`\nRaising a spent invitation, instead of issuing a second one:`);
+  const raised = await raiseOrgAllowance(id, 5);
+  check("reports it reopened", raised?.reopened, true);
+  check("allowance is now five", raised?.orgQuota, 5);
+  const back = await orgAllowanceFor(EMAIL);
+  check("two more organisations available", back.remaining, 2);
+  check("the same invitation is back in play", back.invite?.id, id);
+  const reopenedRow = await row(id);
+  check("acceptedAt cleared, so it stops reading as settled", reopenedRow.acceptedAt, null);
+  check("organisations already created are untouched", reopenedRow.orgsCreated, 3);
+
+  console.log(`\nLowering it below what is already used is refused:`);
+  const lowered = await raiseOrgAllowance(id, 1);
+  check("held at the three already created", lowered?.orgQuota, 3);
+  check("and nothing further is offered", (await orgAllowanceFor(EMAIL)).remaining, 0);
+
   console.log(`\nRevocation outranks remaining allowance:`);
   const revokedEmail = `revoked-${Date.now()}@example.test`;
   const { hash } = newToken();
@@ -74,6 +96,7 @@ async function main() {
     revokedAt: new Date(),
   });
   check("five unused, but revoked", (await orgAllowanceFor(revokedEmail)).remaining, 0);
+  check("and raising a revoked invitation is refused", await raiseOrgAllowance(rid, 9), null);
 
   console.log(`\nExpiry outranks remaining allowance:`);
   const expiredEmail = `expired-${Date.now()}@example.test`;

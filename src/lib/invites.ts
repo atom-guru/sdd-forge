@@ -68,6 +68,36 @@ export async function orgAllowanceFor(email: string): Promise<OrgAllowance> {
   return { invite: null, projectQuota: null, remaining: 0 };
 }
 
+/**
+ * Give an invitation room for another organisation, returning what it ends up
+ * with, or null when the invitation is in no state to be raised.
+ *
+ * Raising works on an invitation already accepted, because what admits somebody
+ * is organisations created against organisations allowed, not whether the
+ * invitation was once taken up. Revoked and expired are refused: the first is a
+ * decision and the second cannot be redeemed, so a bigger number serves neither.
+ *
+ * It never drops below what has been used. Lowering it would not take an
+ * organisation back, only make the arithmetic lie.
+ */
+export async function raiseOrgAllowance(inviteId: string, wanted: number) {
+  const [invite] = await db.select().from(platformInvites)
+    .where(eq(platformInvites.id, inviteId)).limit(1);
+  if (!invite) return null;
+  if (invite.revokedAt || invite.expiresAt <= new Date()) return null;
+
+  const orgQuota = Math.max(wanted, invite.orgsCreated);
+  // Spent earlier and now has room again: the timestamp that marked it spent has
+  // to go, or it reads as settled while it is live.
+  const reopened = invite.orgsCreated < orgQuota;
+
+  await db.update(platformInvites)
+    .set({ orgQuota, ...(reopened ? { acceptedAt: null } : {}) })
+    .where(eq(platformInvites.id, inviteId));
+
+  return { email: invite.email, orgQuota, orgsCreated: invite.orgsCreated, reopened };
+}
+
 /** Spend one organisation off an invitation, and retire it once it is used up. */
 export function spendOrgAllowance(invite: { id: string; orgQuota: number; orgsCreated: number }, orgId: string) {
   const used = invite.orgsCreated + 1;
