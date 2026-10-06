@@ -10,4 +10,6 @@ tsconfig.tsbuildinfo
 
 # Rendered at deploy time and full of secrets.
 deploy/lightsail/containers.json
-deploy/lightsail/.env.production
+# The trailing * also covers the timestamped backups rotate-secrets.sh writes,
+# which are full copies of the live secrets.
+deploy/lightsail/.env.production*
