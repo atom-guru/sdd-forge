@@ -108,7 +108,10 @@ APP_VARS = [
     "DATABASE_URL", "SESSION_SECRET", "APP_URL",
     "S3_BUCKET", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
     "SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM",
-    "SIGNUP_MODE", "ALLOWED_SIGNUP_DOMAINS",
+    "SIGNUP_MODE", "ALLOWED_SIGNUP_DOMAINS", "EXTRA_BLOCKED_EMAIL_DOMAINS",
+    # Without OPERATOR_EMAILS nobody is an operator, /admin answers 404 to its own
+    # owner, and an invite-only installation has no way left to issue an invitation.
+    "OPERATOR_EMAILS", "DEFAULT_PROJECT_QUOTA",
     "FEATURE_PUBLIC_FOOTPRINT", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL",
 ]
 
@@ -122,6 +125,16 @@ for line in open(env_file):
 
 environment = {k: values[k] for k in APP_VARS if values.get(k)}
 environment["NODE_ENV"] = "production"
+
+# invite_only means the only way in is an invitation, and only an operator can
+# issue one. Shipping the first without the second is a locked door with the key
+# left at home: /admin answers 404 to everybody and no invitation can be created.
+if environment.get("SIGNUP_MODE") == "invite_only" and not environment.get("OPERATOR_EMAILS"):
+    sys.exit(
+        "SIGNUP_MODE=invite_only but OPERATOR_EMAILS is empty.\n"
+        "Nobody could issue an invitation, so nobody new could sign in.\n"
+        "Set OPERATOR_EMAILS in the environment file and deploy again."
+    )
 
 json.dump({
     "app": {
