@@ -1,62 +1,40 @@
-"use client";
+/**
+ * The sign-in page proper is a server component so it can read the query string.
+ * Two routes bounce people here — a sign-in link past its half hour, and an
+ * invitation link that cannot be redeemed — and each used to arrive silently.
+ *
+ * Nothing here loosens who may sign in. An expired token stays unredeemable and
+ * a withdrawn invitation stays withdrawn; this only tells the person which of
+ * those happened, and whether they can fix it themselves.
+ */
+import { LoginForm } from "./form";
 
-import { useActionState } from "react";
-import { requestLink, type LoginState } from "./actions";
-import { SubmitButton } from "@/components/SubmitButton";
-import { Brand } from "@/components/ui";
+const NOTICES: Record<string, string> = {
+  expired:
+    "That sign-in link had already expired — they last 30 minutes. Enter your " +
+    "address and we will send a fresh one.",
+  invite_expired:
+    "That invitation link cannot be used: it has expired, been used already, or " +
+    "been withdrawn. If you have signed in here before, ask for a link below and " +
+    "it will still reach you. If this would have been your first time, the " +
+    "invitation has to be sent again by whoever invited you.",
+};
 
-export default function LoginPage() {
-  const [state, action] = useActionState<LoginState, FormData>(requestLink, {});
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const q = await searchParams;
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-  return (
-    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 20 }}>
-      <div style={{ width: "100%", maxWidth: 420 }}>
-        <div style={{ marginBottom: 22 }}><Brand href="/login" /></div>
+  // Only two known values produce a notice. Anything else is ignored rather than
+  // echoed: text from a query string rendered back onto a sign-in page is how
+  // somebody else's words end up looking like ours.
+  const notice =
+    first(q.expired) === "1" ? NOTICES.expired
+    : first(q.invite) === "expired" ? NOTICES.invite_expired
+    : undefined;
 
-        <div className="card" style={{ padding: 24 }}>
-          <h1 style={{ fontSize: 19, margin: "0 0 6px" }}>Sign in</h1>
-          <p className="muted" style={{ fontSize: 14, margin: "0 0 18px" }}>
-            No password. We email you a link that works once.
-          </p>
-
-          {state.sent ? (
-            <>
-              <div style={{
-                background: "var(--good-soft)", color: "var(--good)", padding: "12px 14px",
-                borderRadius: 8, fontSize: 14,
-              }}>
-                Check <strong>{state.sent}</strong>. The link expires in 30 minutes.
-              </div>
-              {state.devLink && (
-                <div style={{ marginTop: 14, fontSize: 13 }} className="muted">
-                  <p style={{ margin: "0 0 6px" }}>
-                    No mail server is configured, so here is the link directly:
-                  </p>
-                  <a href={state.devLink} style={{ wordBreak: "break-all" }}>{state.devLink}</a>
-                </div>
-              )}
-            </>
-          ) : (
-            <form action={action}>
-              <label className="field">
-                <span className="lbl">Work email</span>
-                <input className="input" name="email" type="email" required autoFocus
-                       placeholder="you@company.com" autoComplete="email" />
-              </label>
-              {state.error && (
-                <p style={{ color: "var(--high)", fontSize: 13.5, margin: "0 0 12px" }}>{state.error}</p>
-              )}
-              <SubmitButton pending="Sending…" className="btn btn-primary" style={{ width: "100%" }}>
-                Email me a link
-              </SubmitButton>
-            </form>
-          )}
-        </div>
-
-        <p className="faint" style={{ fontSize: 12.5, marginTop: 16, textAlign: "center" }}>
-          Open source, Apache-2.0. Your description never leaves this installation.
-        </p>
-      </div>
-    </div>
-  );
+  return <LoginForm notice={notice} />;
 }
