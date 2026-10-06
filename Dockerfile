@@ -23,4 +23,15 @@ COPY --from=build /app/scripts ./scripts
 RUN mkdir -p /app/storage && chown -R app:app /app
 USER app
 EXPOSE 3100
-CMD ["node", "server.js"]
+# Migrate, then serve. The database is deliberately not reachable from outside
+# AWS, so this container is the only place a migration can run — and a deploy
+# that needs a schema change must not start serving code that assumes it.
+#
+# Failing here is the safe outcome: the container exits, the health check fails,
+# and Lightsail keeps the previous deployment serving rather than rolling out
+# code whose tables are not ready.
+#
+# `exec` so the server, not the shell, is PID 1 and receives the stop signal.
+# This assumes one node, which is the current scale; several starting at once
+# would want a lock around the migration.
+CMD ["sh", "-c", "node scripts/migrate.mjs && exec node server.js"]

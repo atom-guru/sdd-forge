@@ -6,10 +6,19 @@
  *
  *   node scripts/migrate.mjs
  */
-import "dotenv/config";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+
+// Only needed on a developer's machine, where DATABASE_URL lives in .env. The
+// production image is a Next standalone bundle, which traces only what the
+// application itself imports — dotenv is not in there, so an unguarded import
+// crashed this script in the very place it was written to run.
+try {
+  await import("dotenv/config");
+} catch {
+  // Deployed: the platform supplies the environment.
+}
 
 const url = process.env.DATABASE_URL;
 if (!url) {
