@@ -36,6 +36,16 @@ export async function issueInvite(_prev: InviteState, form: FormData): Promise<I
     return { error: "The number of descriptions has to be between 1 and 100, or left blank for no limit." };
   }
 
+  // One organisation per company they write a description for. More than one is
+  // for somebody working across several unrelated companies, which has to mean
+  // separate organisations: the organisation is the confidentiality boundary,
+  // and everybody inside one can read everything in it.
+  const rawOrgs = String(form.get("orgQuota") ?? "").trim();
+  const orgQuota = rawOrgs === "" ? 1 : Number(rawOrgs);
+  if (!Number.isInteger(orgQuota) || orgQuota < 1 || orgQuota > 50) {
+    return { error: "The number of organisations has to be a whole number between 1 and 50." };
+  }
+
   const [existing] = await db.select({ id: platformInvites.id }).from(platformInvites)
     .where(and(
       eq(platformInvites.email, email),
@@ -51,6 +61,7 @@ export async function issueInvite(_prev: InviteState, form: FormData): Promise<I
     id: newId("pinv"), email,
     organisationName: String(form.get("organisationName") ?? "").trim() || null,
     projectQuota: quota,
+    orgQuota,
     note: String(form.get("note") ?? "").trim() || null,
     tokenHash: hash,
     expiresAt: new Date(Date.now() + 30 * 24 * 3600 * 1000),
@@ -67,7 +78,7 @@ export async function issueInvite(_prev: InviteState, form: FormData): Promise<I
 
   await logAction({
     orgId: "platform", actorId: user.id, action: "platform_invite_issued",
-    target: email, meta: { projectQuota: quota },
+    target: email, meta: { projectQuota: quota, orgQuota },
   });
   revalidatePath("/admin");
 

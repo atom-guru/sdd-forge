@@ -26,9 +26,15 @@ export function IssueInvite({ action, defaultQuota }: {
             </Field>
           </div>
           <div style={{ flex: "0 1 170px" }}>
-            <Field label="Descriptions" hint="Blank means no limit.">
+            <Field label="Descriptions" hint="Each. Blank means no limit.">
               <input className="input" name="projectQuota" type="number" min="1" max="100"
                      defaultValue={defaultQuota ?? 1} placeholder="no limit" />
+            </Field>
+          </div>
+          <div style={{ flex: "0 1 170px" }}>
+            <Field label="Organisations"
+                   hint="One per company they write for. Raise it only for somebody working across unrelated companies — the two cannot see each other.">
+              <input className="input" name="orgQuota" type="number" min="1" max="50" defaultValue={1} />
             </Field>
           </div>
         </div>

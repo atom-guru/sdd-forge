@@ -85,6 +85,19 @@ export const platformInvites = pgTable("platform_invites", {
   email: text("email").notNull(),
   organisationName: text("organisation_name"),
   projectQuota: integer("project_quota"),      // null = no limit
+  /**
+   * How many organisations this one invitation may start, and how many it has.
+   *
+   * Somebody writing descriptions for several companies needs an organisation
+   * each, because the organisation is the confidentiality boundary: two
+   * unrelated clients sharing one would let either side read the other's
+   * description and see the other's people. Rather than issue such a person a
+   * separate invitation per client, the invitation says how many organisations
+   * they may open. It is spent when the count reaches the allowance, which is
+   * why acceptedAt is set then rather than on the first one.
+   */
+  orgQuota: integer("org_quota").default(1).notNull(),
+  orgsCreated: integer("orgs_created").default(0).notNull(),
   note: text("note"),
   tokenHash: text("token_hash").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

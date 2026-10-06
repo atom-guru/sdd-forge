@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, orgs } from "@/db/schema";
 import { requireOrg, ROLE_LABEL } from "@/lib/tenant";
+import { orgAllowanceFor } from "@/lib/invites";
 import { isOperator } from "@/lib/operator";
 import { Brand, Shell } from "@/components/ui";
 import { signOut } from "./actions";
@@ -17,12 +18,20 @@ export default async function OrgLayout(
     .from(memberships).innerJoin(orgs, eq(orgs.id, memberships.orgId))
     .where(eq(memberships.userId, ctx.user.id));
 
+  // Somebody writing for a second company needs a second organisation and had
+  // nowhere to ask for one: this menu only appeared once you already had two,
+  // which is precisely the state you could not reach without it. Asking the
+  // same question the onboarding action asks means the option shows up exactly
+  // when taking it would work.
+  const { remaining } = await orgAllowanceFor(ctx.user.email);
+  const mayAddOrg = remaining === null || remaining > 0;
+
   return (
     <Shell nav={
       <>
         <Brand href={`/o/${slug}`} />
         <span className="faint">/</span>
-        {mine.length > 1 ? (
+        {mine.length > 1 || mayAddOrg ? (
           <details style={{ position: "relative" }}>
             <summary style={{ cursor: "pointer", listStyle: "none", fontWeight: 600, fontSize: 14 }}>
               {ctx.org.name} ▾
@@ -34,9 +43,11 @@ export default async function OrgLayout(
                   {o.name}
                 </Link>
               ))}
-              <Link href="/onboarding" style={{ display: "block", padding: "7px 10px", fontSize: 14 }}>
-                New organisation…
-              </Link>
+              {mayAddOrg && (
+                <Link href="/onboarding" style={{ display: "block", padding: "7px 10px", fontSize: 14 }}>
+                  New organisation…
+                </Link>
+              )}
             </div>
           </details>
         ) : (

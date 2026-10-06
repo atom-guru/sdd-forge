@@ -22,6 +22,13 @@
       "when": 1790168045925,
       "tag": "0002_platform_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791291638734,
+      "tag": "0003_fancy_mojo",
+      "breakpoints": true
     }
   ]
 }

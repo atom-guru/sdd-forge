@@ -15,7 +15,8 @@
     "db:studio": "drizzle-kit studio",
     "seed": "tsx scripts/seed.ts",
     "check:fetch-guard": "tsx scripts/check-fetch-guard.ts",
-    "check:signup-rules": "tsx scripts/check-signup-rules.ts"
+    "check:signup-rules": "tsx scripts/check-signup-rules.ts",
+    "check:org-allowance": "tsx scripts/check-org-allowance.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
