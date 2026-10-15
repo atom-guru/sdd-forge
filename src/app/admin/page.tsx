@@ -5,12 +5,84 @@ import { signupMode } from "@/lib/features";
 import { issueInvite, loadAdminData, revokeInvite, setInviteOrgQuota, setOrgQuota } from "./actions";
 import { IssueInvite } from "./issue";
 
+/**
+ * Every action the audit log records, in words. The fallback below turns an
+ * unknown one into something readable rather than printing a database value at
+ * somebody, but the point is for the fallback never to be needed.
+ */
+const ACTION_LABEL: Record<string, string> = {
+  signed_in: "Sign-ins",
+  invitation_sent: "Invitations sent",
+  invitation_accepted: "Invitations accepted",
+  member_role_changed: "Roles changed",
+  member_removed: "People removed",
+  sessions_revoked: "Sessions revoked",
+  org_created: "Organisation created",
+  org_settings_changed: "Settings changed",
+  org_quota_changed: "Description limit changed",
+  platform_invite_issued: "Platform invitations issued",
+  platform_invite_revoked: "Platform invitations revoked",
+  platform_invite_org_quota_changed: "Organisation allowance changed",
+  project_created: "Descriptions started",
+  scope_changed: "Scope changed",
+  criterion_scope_changed: "Criteria scope changed",
+  section_saved: "Sections written",
+  section_generated: "Sections generated",
+  section_drafted_with_ai: "Sections drafted with AI",
+  section_restored: "Sections restored",
+  section_status_changed: "Section status changed",
+  section_depth_changed: "Section depth changed",
+  section_depth_changed_in_bulk: "Section depth changed in bulk",
+  section_focus_changed: "Section focus changed",
+  checks_run: "Checks run",
+  finding_triaged: "Findings triaged",
+  version_taken: "Versions taken",
+  version_signed: "Versions signed",
+  document_uploaded: "Documents uploaded",
+  document_exported: "Exports",
+  control_matrix_imported: "Control matrices imported",
+  control_matrix_cleared: "Control matrix cleared",
+  incident_recorded: "Incidents recorded",
+  change_recorded: "System changes recorded",
+  cuecs_rolled_forward: "User entity controls rolled forward",
+  public_domains_set: "Public domains set",
+  public_pages_scanned: "Public pages scanned",
+  public_footprint_searched: "Public footprint searched",
+};
+const actionLabel = (a: string) => ACTION_LABEL[a] ?? a.replace(/_/g, " ");
+
 export default async function Admin() {
-  const { invites, orgs, used } = await loadAdminData();
+  const { invites, orgs, used, activity, activityDays } = await loadAdminData();
 
   const waiting = invites.filter((i) => !i.acceptedAt && !i.revokedAt && i.expiresAt > new Date());
   const settled = invites.filter((i) => !waiting.includes(i));
   const fallback = defaultProjectQuota();
+
+  // Grouped by organisation, because the question is almost always about one of
+  // them — "has that company sent an invitation yet". Ordered by most recent.
+  const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+  const byOrg = new Map<string, typeof activity>();
+  for (const row of activity) {
+    const list = byOrg.get(row.orgId) ?? [];
+    list.push(row);
+    byOrg.set(row.orgId, list);
+  }
+  const groups = [...byOrg.entries()]
+    .map(([orgId, rows]) => ({
+      orgId,
+      name: orgId === "platform" ? "Platform (your own actions)" : orgName.get(orgId) ?? orgId,
+      rows: [...rows].sort((a, b) => +new Date(b.last) - +new Date(a.last)),
+      last: rows.reduce((m, r) => (+new Date(r.last) > +new Date(m) ? r.last : m), rows[0].last),
+    }))
+    .sort((a, b) => +new Date(b.last) - +new Date(a.last));
+
+  const when = (d: Date | string) => {
+    const t = new Date(d);
+    const mins = Math.round((Date.now() - t.getTime()) / 60000);
+    if (mins < 60) return `${mins} min ago`;
+    if (mins < 60 * 24) return `${Math.round(mins / 60)} h ago`;
+    return `${Math.round(mins / 1440)} d ago`;
+  };
 
   return (
     <Shell nav={<>
@@ -140,6 +212,50 @@ export default async function Admin() {
           </tbody>
         </table>
       </Card>
+
+      <h2 style={{ fontSize: 15, margin: "22px 0 4px" }}>Activity, last {activityDays} days</h2>
+      <p className="muted" style={{ fontSize: 13.3, margin: "0 0 10px" }}>
+        How much happened and when, so you can answer whether an organisation has got going
+        without reading what they wrote. Deliberately no names, addresses or content: who was
+        invited is their business, and their own log inside the description shows it to them.
+      </p>
+      {groups.length === 0 ? (
+        <Card><span className="muted" style={{ fontSize: 13.4 }}>
+          Nothing recorded in the last {activityDays} days.
+        </span></Card>
+      ) : (
+        <div style={{ display: "grid", gap: 10 }}>
+          {groups.map((g) => (
+            <Card key={g.orgId} pad={0}>
+              <div style={{
+                padding: "10px 14px", borderBottom: "1px solid var(--border)",
+                display: "flex", alignItems: "baseline", gap: 10,
+              }}>
+                <strong style={{ fontSize: 13.6 }}>{g.name}</strong>
+                <span className="faint" style={{ fontSize: 12.3 }}>last activity {when(g.last)}</span>
+              </div>
+              <table className="data">
+                <tbody>
+                  {g.rows.map((r) => (
+                    <tr key={r.action}>
+                      <td style={{ fontSize: 13.3 }}>{actionLabel(r.action)}</td>
+                      <td style={{ width: 70 }}>
+                        <span className="pill pill-plain">{r.n}</span>
+                      </td>
+                      <td style={{ width: 150 }} className="muted">
+                        {new Date(r.last).toISOString().slice(0, 16).replace("T", " ")}
+                      </td>
+                      <td style={{ width: 110 }} className="faint" title="Most recent">
+                        {when(r.last)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {settled.length > 0 && (
         <>

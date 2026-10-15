@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { orgs, platformInvites, projects } from "@/db/schema";
 import { newId, newToken } from "@/lib/ids";
+import { ACTIVITY_DAYS, loadActivity } from "@/lib/activity";
 import { raiseOrgAllowance } from "@/lib/invites";
 import { platformInviteEmail, sendMail } from "@/lib/mail";
 import { isOperator } from "@/lib/operator";
@@ -135,16 +136,17 @@ export async function setInviteOrgQuota(form: FormData) {
 
 export async function loadAdminData() {
   await requireOperator();
-  const [invites, orgRows, projectRows] = await Promise.all([
+  const [invites, orgRows, projectRows, activity] = await Promise.all([
     db.select().from(platformInvites).orderBy(desc(platformInvites.createdAt)).limit(100),
     db.select().from(orgs).orderBy(desc(orgs.createdAt)).limit(200),
     db.select({ orgId: projects.orgId, id: projects.id, archivedAt: projects.archivedAt })
       .from(projects),
+    loadActivity(),
   ]);
   const used = new Map<string, number>();
   for (const p of projectRows) {
     if (p.archivedAt) continue;
     used.set(p.orgId, (used.get(p.orgId) ?? 0) + 1);
   }
-  return { invites, orgs: orgRows, used };
+  return { invites, orgs: orgRows, used, activity, activityDays: ACTIVITY_DAYS };
 }
