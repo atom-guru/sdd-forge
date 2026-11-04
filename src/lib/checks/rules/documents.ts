@@ -8,7 +8,7 @@
  * and it can always show you both halves, which is what makes it usable.
  */
 import { detectSubserviceMethod, findDates, normaliseDate, sentences } from "@/lib/parse/doc";
-import { frequencyConflict, hasNegation, plain, quantities, tokens } from "../text";
+import { frequencyConflict, frequencyIn, hasNegation, plain, quantities, tokens } from "../text";
 import type { CheckContext, FindingDraft, Rule } from "../types";
 
 const fp = (...parts: (string | number | undefined | null)[]) => parts.filter(Boolean).join("|");
@@ -83,13 +83,35 @@ export function comparePieces(
   const out: FindingDraft[] = [];
   const seen = new Set<string>();
   const usable = (ps: Piece[]) => ps.filter((p) => longEnough(p.text));
-  for (const [la, rb] of candidatePairs(prepare(usable(leftPieces)), prepare(usable(rightPieces)))) {
+
+  const pairs = [...candidatePairs(prepare(usable(leftPieces)), prepare(usable(rightPieces)))]
+    .map(([la, rb]) => ({ la, rb, sim: overlapOf(la.tokens, rb.tokens) }))
+    .filter((p) => p.sim >= 0.4);
+
+  // One sentence is compared against every control, and controls share
+  // vocabulary. "The board receives its security and availability report each
+  // quarter" matched a control about setting security and availability
+  // objectives for the year, and the differing cadence was reported as a
+  // contradiction — two different activities wearing the same words.
+  const byLeft = new Map<unknown, typeof pairs>();
+  for (const p of pairs) {
+    const list = byLeft.get(p.la) ?? [];
+    list.push(p);
+    byLeft.set(p.la, list);
+  }
+
+  for (const { la, rb, sim } of pairs) {
     const a = la.piece, b = rb.piece;
-    const sim = overlapOf(la.tokens, rb.tokens);
-    if (sim < 0.4) continue;
 
     const freq = frequencyConflict(a.text, b.text);
     if (freq) {
+      // If the description agrees about this activity with a control that matches
+      // it at least as well, the disagreement is with something else. Say nothing
+      // rather than send somebody to reconcile two unrelated lines.
+      const agreesElsewhere = (byLeft.get(la) ?? []).some((o) =>
+        o.rb !== rb && o.sim >= sim &&
+        frequencyIn(o.rb.piece.text) && !frequencyConflict(a.text, o.rb.piece.text));
+      if (agreesElsewhere) continue;
       const key = fp(ruleId, "freq", a.where, freq.a, freq.b);
       if (!seen.has(key)) {
         seen.add(key);

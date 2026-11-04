@@ -126,8 +126,47 @@ export function findDates(text: string): string[] {
   return [...out];
 }
 
+const MONTHS = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
+];
+
+/**
+ * A calendar date is not an instant, and treating it as one moves it.
+ *
+ * This used to be `new Date(raw).toISOString().slice(0, 10)`. Prose dates parse
+ * as LOCAL midnight, so east of UTC the ISO rendering fell to the previous day:
+ * "1 January 2026" read back as 2025-12-31 in Asia/Kolkata. The assertion check
+ * compares those strings against the period, so a correct assertion was reported
+ * as wrong for every user east of Greenwich — and silently right in London.
+ * Flipping to local components would only move the error to the Americas, since
+ * a bare ISO date parses as UTC midnight instead.
+ *
+ * So no Date is constructed. Each shape findDates recognises is read directly
+ * into year, month and day, which no timezone can shift.
+ */
 export function normaliseDate(raw: string): string | null {
-  const d = new Date(raw.replace(/(\d)(st|nd|rd|th)/gi, "$1"));
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toISOString().slice(0, 10);
+  const s = raw.trim().replace(/(\d)(st|nd|rd|th)/gi, "$1").replace(/,/g, "");
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const ymd = (y: number, m: number, d: number) =>
+    m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${pad(m)}-${pad(d)}` : null;
+
+  let m: RegExpMatchArray | null;
+
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) {
+    return ymd(+m[1], +m[2], +m[3]);
+  }
+  if ((m = s.match(/^([A-Za-z]+)\s+(\d{1,2})\s+(\d{4})$/))) {
+    const mi = MONTHS.indexOf(m[1].toLowerCase());
+    return mi < 0 ? null : ymd(+m[3], mi + 1, +m[2]);
+  }
+  if ((m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/))) {
+    const mi = MONTHS.indexOf(m[2].toLowerCase());
+    return mi < 0 ? null : ymd(+m[3], mi + 1, +m[1]);
+  }
+  // Month first, matching the shape findDates looks for.
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) {
+    return ymd(+m[3], +m[1], +m[2]);
+  }
+  return null;
 }

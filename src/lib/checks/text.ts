@@ -47,27 +47,52 @@ export const FREQUENCY_WORDS: { key: string; words: string[]; rank: number }[] =
   { key: "weekly", words: ["weekly", "every week", "each week"], rank: 2 },
   { key: "monthly", words: ["monthly", "every month", "each month"], rank: 3 },
   { key: "quarterly", words: ["quarterly", "every quarter", "each quarter"], rank: 4 },
-  { key: "semiannual", words: ["semi-annually", "semi annually", "semiannually", "twice a year", "every six months"], rank: 5 },
+  { key: "semiannual", words: ["semi-annually", "semi annually", "semiannually", "twice a year", "every six months", "every 6 months", "half-yearly", "half yearly", "biannually", "biannual"], rank: 5 },
   { key: "annual", words: ["annually", "annual", "yearly", "every year", "once a year"], rank: 6 },
   { key: "biennial", words: ["every two years", "biennially"], rank: 7 },
 ];
 
+/**
+ * Not `includes`: "half-yearly" contains "yearly", so a plain substring read it
+ * as annual and then reported the control as disagreeing with its own wording.
+ * The hyphen has to count as part of the word, exactly as it does for a region
+ * name like us-east-1, or these lists overlap each other — "semi-annually"
+ * contains "annual" too.
+ */
+const says = (haystack: string, word: string) =>
+  new RegExp(`(?<![\\w-])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "i")
+    .test(haystack);
+
 export function frequencyIn(text: string): { key: string; word: string } | null {
-  const s = (text ?? "").toLowerCase();
+  const s = text ?? "";
   for (const f of FREQUENCY_WORDS) {
-    for (const w of f.words) if (s.includes(w)) return { key: f.key, word: w };
+    for (const w of f.words) if (says(s, w)) return { key: f.key, word: w };
   }
   return null;
 }
 
-/** Every distinct frequency a sentence mentions. */
+/**
+ * Every distinct frequency a sentence mentions.
+ *
+ * A match sitting inside a longer one is not a second frequency: "half yearly"
+ * contains the whole word "yearly", and counting both would make this look like
+ * a sentence naming two cadences — which the conflict rule takes as its signal
+ * to give up, quietly suppressing real disagreements.
+ */
 export function frequenciesIn(text: string): string[] {
-  const s = (text ?? "").toLowerCase();
-  const found = new Set<string>();
+  const s = text ?? "";
+  const hits: { key: string; start: number; end: number }[] = [];
   for (const f of FREQUENCY_WORDS) {
-    if (f.words.some((w) => s.includes(w))) found.add(f.key);
+    for (const w of f.words) {
+      const re = new RegExp(`(?<![\\w-])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "gi");
+      for (const m of s.matchAll(re)) {
+        hits.push({ key: f.key, start: m.index, end: m.index + m[0].length });
+      }
+    }
   }
-  return [...found];
+  const kept = hits.filter((h) => !hits.some((o) =>
+    o !== h && o.start <= h.start && o.end >= h.end && (o.end - o.start) > (h.end - h.start)));
+  return [...new Set(kept.map((h) => h.key))];
 }
 
 /** "at least quarterly" and "quarterly" are not a contradiction; "annually" is. */
@@ -89,7 +114,22 @@ export function frequencyConflict(a: string, b: string): { a: string; b: string 
   return { a: fa.word, b: fb.word };
 }
 
-const NEGATIONS = /\b(not|never|no|cannot|does not|do not|is not|are not|without|prohibited|forbidden|disabled)\b/i;
+/**
+ * Negative polarity, which is not only the word "not".
+ *
+ * A restriction expressed as exclusivity is negative in the same way: "changes
+ * reach production only through the pipeline" and "manual alteration is not
+ * permitted" are the same statement, and reading the first as positive made the
+ * pair look like a contradiction. The same went for "an engineer other than its
+ * author" against "an engineer who did not write it" — agreement, reported as
+ * opposition, twice over, because one side spelt the exclusion with a negation
+ * and the other with a preposition.
+ *
+ * So exclusivity counts. The rule compares polarity between two sentences, and
+ * polarity it cannot see is polarity it gets wrong.
+ */
+const NEGATIONS =
+  /\b(not|never|no|cannot|does not|do not|is not|are not|without|prohibited|forbidden|disabled|only|solely|other than|except|restricted to|limited to)\b/i;
 export const hasNegation = (s: string) => NEGATIONS.test(s);
 
 /** Numbers with a unit, so "90 days" and "30 days" can be compared. */
