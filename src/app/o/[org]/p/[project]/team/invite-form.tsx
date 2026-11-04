@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { InviteLink } from "@/components/InviteLink";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Card } from "@/components/ui";
 import { ROLE_HELP, ROLE_LABEL, ROLE_RANK, type Role } from "@/lib/roles";
@@ -60,11 +61,7 @@ export function InviteForm({ action, sections, maxRole }: {
       {state.ok && (
         <div style={{ marginTop: 10, fontSize: 13.5 }}>
           <p style={{ color: "var(--good)", margin: 0 }}>{state.ok}</p>
-          {state.link && (
-            <p className="muted" style={{ margin: "6px 0 0", wordBreak: "break-all" }}>
-              <a href={state.link}>{state.link}</a>
-            </p>
-          )}
+          {state.link && <InviteLink url={state.link} />}
         </div>
       )}
     </Card>

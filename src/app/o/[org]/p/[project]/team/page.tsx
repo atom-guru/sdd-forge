@@ -3,7 +3,8 @@ import { db } from "@/db";
 import { invitations, memberships, sections, users } from "@/db/schema";
 import { atLeast, requireProject, ROLE_HELP, ROLE_LABEL, type Role } from "@/lib/tenant";
 import { Card, PageHeader } from "@/components/ui";
-import { changeMember, invite, removeMember, revokeInvite } from "./actions";
+import { changeMember, invite, newInviteLink, removeMember, revokeInvite } from "./actions";
+import { ReissueLink } from "@/components/ReissueLink";
 import { InviteForm } from "./invite-form";
 
 export default async function Team({
@@ -69,12 +70,18 @@ export default async function Team({
                   <td className="faint" style={{ fontSize: 12.5 }}>
                     expires {i.expiresAt.toISOString().slice(0, 10)}
                   </td>
-                  <td style={{ width: 80 }}>
+                  <td style={{ width: 190 }}>
                     {canInvite && (
-                      <form action={revokeInvite.bind(null, org, slug)}>
-                        <input type="hidden" name="id" value={i.id} />
-                        <button className="btn btn-sm" type="submit">Revoke</button>
-                      </form>
+                      <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
+                        {/* The link nobody can look up, because only its hash was
+                            kept. Issuing a new one is how somebody gets in when
+                            the email went astray. */}
+                        <ReissueLink id={i.id} action={newInviteLink.bind(null, org, slug)} />
+                        <form action={revokeInvite.bind(null, org, slug)}>
+                          <input type="hidden" name="id" value={i.id} />
+                          <button className="btn btn-sm" type="submit">Revoke</button>
+                        </form>
+                      </div>
                     )}
                   </td>
                 </tr>

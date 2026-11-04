@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Brand, Card, PageHeader, Shell } from "@/components/ui";
 import { defaultProjectQuota } from "@/lib/operator";
 import { signupMode } from "@/lib/features";
-import { issueInvite, loadAdminData, revokeInvite, setInviteOrgQuota, setOrgQuota } from "./actions";
+import { issueInvite, loadAdminData, newPlatformInviteLink, revokeInvite, setInviteOrgQuota, setOrgQuota } from "./actions";
+import { ReissueLink } from "@/components/ReissueLink";
 import { IssueInvite } from "./issue";
 
 /**
@@ -111,7 +112,7 @@ export default async function Admin() {
                   <th style={{ width: 120 }}>Descriptions</th>
                   <th style={{ width: 190 }}>Organisations</th>
                   <th style={{ width: 120 }}>Expires</th>
-                  <th style={{ width: 90 }} />
+                  <th style={{ width: 190 }} />
                 </tr>
               </thead>
               <tbody>
@@ -148,10 +149,15 @@ export default async function Admin() {
                       {i.expiresAt.toISOString().slice(0, 10)}
                     </td>
                     <td>
-                      <form action={revokeInvite}>
-                        <input type="hidden" name="id" value={i.id} />
-                        <button className="btn btn-sm" type="submit">Revoke</button>
-                      </form>
+                      <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
+                        {/* Shown once at creation and never retrievable, since only
+                            the hash is stored. This issues a fresh one. */}
+                        <ReissueLink id={i.id} action={newPlatformInviteLink} />
+                        <form action={revokeInvite}>
+                          <input type="hidden" name="id" value={i.id} />
+                          <button className="btn btn-sm" type="submit">Revoke</button>
+                        </form>
+                      </div>
                     </td>
                   </tr>
                 ))}

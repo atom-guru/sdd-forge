@@ -84,9 +84,47 @@ export async function issueInvite(_prev: InviteState, form: FormData): Promise<I
   });
   revalidatePath("/admin");
 
-  return res.delivered
-    ? { ok: `Invitation sent to ${email}.` }
-    : { ok: `No mail server is configured, so send this link to ${email} yourself.`, link: url };
+  // Returned whether or not the mail went. See the note on the project invite:
+  // a link in hand beats an email nobody can trace.
+  return {
+    ok: res.delivered
+      ? `Invitation emailed to ${email}.`
+      : `The invitation is ready, but the email could not be sent to ${email}.`,
+    link: url,
+  };
+}
+
+/**
+ * Issue a fresh link for a platform invitation that has not been used up.
+ *
+ * Only the hash is stored, so the original cannot be shown again. Rotating
+ * gives the operator something to paste without keeping a usable secret in the
+ * database, which after an environment dump is the point.
+ */
+export async function newPlatformInviteLink(_prev: InviteState, form: FormData): Promise<InviteState> {
+  const user = await requireOperator();
+  const id = String(form.get("id"));
+
+  const [inv] = await db.select().from(platformInvites)
+    .where(eq(platformInvites.id, id)).limit(1);
+  if (!inv) return { error: "That invitation no longer exists." };
+  if (inv.revokedAt) return { error: "That invitation was revoked. Issue a new one instead." };
+  if (inv.orgsCreated >= inv.orgQuota) {
+    return { error: "That invitation has no organisations left on it. Raise its allowance first." };
+  }
+
+  const { raw, hash } = newToken();
+  await db.update(platformInvites)
+    .set({ tokenHash: hash, expiresAt: new Date(Date.now() + 30 * 24 * 3600 * 1000) })
+    .where(eq(platformInvites.id, id));
+
+  await logAction({
+    orgId: "platform", actorId: user.id, action: "platform_invite_link_reissued", target: inv.email,
+  });
+  revalidatePath("/admin");
+
+  const base = process.env.APP_URL ?? "http://localhost:3100";
+  return { ok: `A new link for ${inv.email}. The previous one no longer works.`, link: `${base}/join/${raw}` };
 }
 
 export async function revokeInvite(form: FormData) {

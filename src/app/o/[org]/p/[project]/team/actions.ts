@@ -62,9 +62,55 @@ export async function invite(
   });
   revalidatePath(`/o/${orgSlug}/p/${projectSlug}/team`);
 
-  return res.delivered
-    ? { ok: `Invitation sent to ${email}.` }
-    : { ok: `No mail server is configured, so send this link to ${email} yourself.`, link: url };
+  // The link comes back whether or not the mail went, because mail failing
+  // quietly is the common case: a filter, a quarantine, a sender the receiving
+  // end does not trust. Somebody inviting a colleague cannot diagnose any of
+  // that, and should not have to wait for a support thread to find out.
+  return {
+    ok: res.delivered
+      ? `Invitation emailed to ${email}.`
+      : `The invitation is ready, but the email could not be sent to ${email}.`,
+    link: url,
+  };
+}
+
+/**
+ * Issue a fresh link for an invitation that has not been accepted.
+ *
+ * Only the hash of a token is stored, so the original link cannot be shown
+ * again — there is nothing to show. Rotating is the honest answer: the new link
+ * works, the old one stops, and the person who lost the first is not left
+ * waiting for an email that may never arrive.
+ */
+export async function newInviteLink(
+  orgSlug: string, projectSlug: string, _prev: InviteState, form: FormData,
+): Promise<InviteState> {
+  let ctx;
+  try {
+    ctx = await requireProject(orgSlug, projectSlug);
+    assertRole(ctx.role, "editor", "issue an invitation link");
+  } catch (e) { return { error: (e as Error).message }; }
+
+  const id = String(form.get("id"));
+  const [inv] = await db.select().from(invitations)
+    .where(and(eq(invitations.orgId, ctx.org.id), eq(invitations.id, id))).limit(1);
+  if (!inv) return { error: "That invitation no longer exists." };
+  if (inv.acceptedAt) return { error: "That invitation has already been accepted." };
+  if (inv.revokedAt) return { error: "That invitation was revoked. Invite them again instead." };
+
+  const { raw, hash } = newToken();
+  await db.update(invitations)
+    .set({ tokenHash: hash, expiresAt: new Date(Date.now() + 14 * 24 * 3600 * 1000) })
+    .where(eq(invitations.id, id));
+
+  await logAction({
+    orgId: ctx.org.id, projectId: ctx.project.id, actorId: ctx.user.id,
+    action: "invitation_link_reissued", target: inv.email,
+  });
+  revalidatePath(`/o/${orgSlug}/p/${projectSlug}/team`);
+
+  const base = process.env.APP_URL ?? "http://localhost:3100";
+  return { ok: `A new link for ${inv.email}. The previous one no longer works.`, link: `${base}/invite/${raw}` };
 }
 
 export async function revokeInvite(orgSlug: string, projectSlug: string, form: FormData) {
