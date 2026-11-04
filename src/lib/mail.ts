@@ -47,7 +47,17 @@ export async function sendMail(
     return { delivered: false, reason: "not_configured" };
   }
   try {
-    await t.sendMail({ from, to, subject, text, html });
+    // SES records per-message events — sent, delivered, bounced, complained —
+    // only against a configuration set, and over SMTP this header is what puts
+    // a message in one. Without it the only evidence is an aggregate count,
+    // which cannot answer the question people actually ask: did the invitation
+    // reach that person. Left unset by a self-hoster, and ignored by any SMTP
+    // provider that is not SES.
+    const configurationSet = process.env.SES_CONFIGURATION_SET?.trim();
+    await t.sendMail({
+      from, to, subject, text, html,
+      ...(configurationSet ? { headers: { "X-SES-CONFIGURATION-SET": configurationSet } } : {}),
+    });
     return { delivered: true };
   } catch (err) {
     const message = (err as Error).message ?? String(err);

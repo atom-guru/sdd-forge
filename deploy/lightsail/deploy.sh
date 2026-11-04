@@ -108,6 +108,7 @@ APP_VARS = [
     "DATABASE_URL", "SESSION_SECRET", "APP_URL",
     "S3_BUCKET", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
     "SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM",
+    "SES_CONFIGURATION_SET",
     "SIGNUP_MODE", "ALLOWED_SIGNUP_DOMAINS", "EXTRA_BLOCKED_EMAIL_DOMAINS",
     # Without OPERATOR_EMAILS nobody is an operator, /admin answers 404 to its own
     # owner, and an invite-only installation has no way left to issue an invitation.

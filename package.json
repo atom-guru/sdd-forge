@@ -18,7 +18,8 @@
     "check:signup-rules": "tsx scripts/check-signup-rules.ts",
     "check:org-allowance": "tsx scripts/check-org-allowance.ts",
     "check:activity-privacy": "tsx scripts/check-activity-privacy.ts",
-    "check:dates": "tsx scripts/check-dates.ts"
+    "check:dates": "tsx scripts/check-dates.ts",
+    "mail:trace": "node scripts/mail-trace.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
