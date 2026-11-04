@@ -1,0 +1,32 @@
+# Without this file the build context is the whole working tree — 758MB of it,
+# mostly node_modules and .next, sent to the daemon on every deploy and then
+# thrown away, since the image installs and builds its own.
+#
+# It was also wrong, not merely wasteful. The build stage copies node_modules
+# from the deps stage and then runs `COPY . .` over the top, so a developer's
+# darwin-arm64 modules replaced the linux/amd64 ones npm ci had just installed.
+# The deps stage was doing nothing except warming a cache that the next line
+# discarded.
+node_modules
+.next
+.git
+.gitignore
+
+# Secrets and the rendered container definition. These are already gitignored;
+# the image has no business carrying them either.
+.env
+.env.*
+deploy/lightsail/.env.production*
+deploy/lightsail/containers.json
+
+# Local-only
+storage/
+*.log
+.DS_Store
+.claude/
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# Build outputs that belong beside the repo, not inside an image
+*.pdf
+*.docx

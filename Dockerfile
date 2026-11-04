@@ -8,6 +8,12 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# Next collects page data at build time, which imports the db module, which
+# refuses to load without a connection string. Nothing connects during a build.
+# Until .dockerignore existed this was satisfied by the developer's own .env
+# being swept into the context — so the image was built against whatever was on
+# somebody's laptop. A placeholder here makes the build say what it needs.
+ENV DATABASE_URL=postgres://build:build@127.0.0.1:5432/build
 RUN npm run build
 
 FROM node:22-alpine AS run
