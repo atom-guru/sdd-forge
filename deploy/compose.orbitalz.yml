@@ -1,0 +1,69 @@
+# Serving this at https://orbitalz.com/sdd, beside the trust centre.
+#
+# Run it from the repository root:
+#   docker compose -f deploy/compose.orbitalz.yml --env-file deploy/.env up -d --build
+#
+# The root docker-compose.yml is for a laptop: it publishes 5433 and 3100 and
+# uses sdd/sdd as the database password. Neither belongs on a public host, so
+# this is a separate file rather than an override — an override that forgets
+# to undo a published port leaves it published.
+services:
+  # Its own cluster, not the trust centre's. The two products hold different
+  # people's data, and a separate cluster is a few tens of megabytes.
+  # On sdd's own network only: nothing outside this stack talks to it.
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sdd
+      POSTGRES_PASSWORD: ${SDD_DB_PASSWORD:?set SDD_DB_PASSWORD}
+      POSTGRES_DB: sdd
+    volumes: ["sdd-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sdd"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [default]
+
+  # Called `sdd`, not `app`, and that matters. Compose gives every service its
+  # own name as an alias on each network it joins, and the trust centre already
+  # has an `app` on the shared network — two containers answering to `app`
+  # would make Caddy's `reverse_proxy app:8100` resolve to whichever DNS felt
+  # like, intermittently, in production. Naming it `sdd` makes that impossible
+  # rather than unlikely.
+  sdd:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://sdd:${SDD_DB_PASSWORD}@db:5432/sdd
+      # basePath is baked into the build; this has to agree with it or the
+      # sign-in links in email point somewhere that does not exist.
+      APP_URL: https://${ORBITALZ_DOMAIN:-orbitalz.com}/sdd
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ALLOWED_SIGNUP_DOMAINS: ${ALLOWED_SIGNUP_DOMAINS:-}
+    volumes: ["sdd-storage:/app/storage"]
+    # No published ports. Caddy reaches it over the shared network; nothing
+    # else can reach it at all.
+    restart: unless-stopped
+    networks: [default, orbitalz]
+
+networks:
+  default:
+  orbitalz:
+    external: true
+    name: orbitalz-trust_default
+
+volumes:
+  sdd-data:
+  sdd-storage:
