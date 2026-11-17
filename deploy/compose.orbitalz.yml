@@ -63,6 +63,14 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Who may create an organisation. `business_email` turns away consumer
+      # and throwaway mailboxes using src/lib/free-email-domains.ts, which is
+      # careful to block only consumer BRANDS — meta.com, orange.com and
+      # web.com belong to companies whose staff have every right to be here.
+      # An invitation always overrides it, so somebody legitimate who is
+      # caught by the heuristic is one invite away rather than stuck.
+      SIGNUP_MODE: ${SIGNUP_MODE:-business_email}
+      EXTRA_BLOCKED_EMAIL_DOMAINS: ${EXTRA_BLOCKED_EMAIL_DOMAINS:-}
       ALLOWED_SIGNUP_DOMAINS: ${ALLOWED_SIGNUP_DOMAINS:-}
     volumes: ["sdd-storage:/app/storage"]
     # No published ports. Caddy reaches it over the shared network; nothing
