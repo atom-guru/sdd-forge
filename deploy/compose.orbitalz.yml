@@ -7,11 +7,23 @@
 # uses sdd/sdd as the database password. Neither belongs on a public host, so
 # this is a separate file rather than an override — an override that forgets
 # to undo a published port leaves it published.
+# Named, rather than letting compose derive a project name from this file's
+# directory — which would make it `deploy`, a name any other stack on the box
+# could also claim.
+name: sdd
+
 services:
   # Its own cluster, not the trust centre's. The two products hold different
   # people's data, and a separate cluster is a few tens of megabytes.
-  # On sdd's own network only: nothing outside this stack talks to it.
-  db:
+  #
+  # Called `sdd-db` for the same reason the app is called `sdd`, and the
+  # lesson was learned the hard way: naming it `db` and putting it on its own
+  # network is NOT enough. The app container is on both networks, the trust
+  # centre has a `db` on the shared one, and Docker's resolver answered with
+  # the trust centre's Postgres. The only thing that stopped SDD migrating
+  # its schema into the trust centre's database was that no `sdd` role
+  # existed there to authenticate as.
+  sdd-db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: sdd
@@ -37,9 +49,9 @@ services:
       context: ..
       dockerfile: Dockerfile
     depends_on:
-      db: { condition: service_healthy }
+      sdd-db: { condition: service_healthy }
     environment:
-      DATABASE_URL: postgres://sdd:${SDD_DB_PASSWORD}@db:5432/sdd
+      DATABASE_URL: postgres://sdd:${SDD_DB_PASSWORD}@sdd-db:5432/sdd
       # basePath is baked into the build; this has to agree with it or the
       # sign-in links in email point somewhere that does not exist.
       APP_URL: https://${ORBITALZ_DOMAIN:-orbitalz.com}/sdd
