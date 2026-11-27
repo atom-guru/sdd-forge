@@ -3,7 +3,9 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { invitations, loginTokens, platformInvites, users } from "@/db/schema";
-import { allowedSignupDomains, extraBlockedEmailDomains, signupMode } from "@/lib/features";
+import { allowedSignupDomains, extraBlockedEmailDomains, printLoginLinksOnPage,
+         signupMode } from "@/lib/features";
+import { mayPrintLinkOnPage } from "@/lib/login-link";
 import { maySignIn } from "@/lib/signup";
 import { newId, newToken } from "@/lib/ids";
 import { magicLinkEmail, sendMail } from "@/lib/mail";
@@ -68,20 +70,18 @@ export async function requestLink(_prev: LoginState, form: FormData): Promise<Lo
   const mail = magicLinkEmail(url);
   const res = await sendMail(email, mail.subject, mail.text);
 
-  if (!res.delivered && res.reason === "failed") {
-    // Deliberately not showing the link here. Anyone can type anyone's address
-    // into this form, so printing it on the page would be a way in.
-    return {
-      error: "Your link was created but the email could not be sent. Whoever runs this " +
-             "installation needs to look at the mail configuration — the reason is in the " +
-             "server log, and the link is there too.",
-    };
+  if (!res.delivered) {
+    // Anyone can type anyone's address into this form, so whether the link
+    // may appear on the page is a decision in its own right, taken by a rule
+    // that can be read and asserted rather than by the shape of an if.
+    const exposure = mayPrintLinkOnPage({
+      failure: res.reason,
+      isProduction: process.env.NODE_ENV === "production",
+      explicitlyAllowed: printLoginLinksOnPage(),
+    });
+    if (!exposure.show) return { error: exposure.reason };
+    return { sent: email, devLink: url };
   }
 
-  return {
-    sent: email,
-    // Only when no mail server is configured at all, which is the local
-    // development case rather than a broken production one.
-    devLink: res.delivered ? undefined : url,
-  };
+  return { sent: email };
 }

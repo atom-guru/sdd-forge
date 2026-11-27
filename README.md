@@ -194,6 +194,15 @@ who look like any other company and should.
 An invitation always outranks the rule: if you deliberately invite a consultant using a
 personal address, they get in. `npm run check:signup-rules` asserts the whole table.
 
+None of that matters if the sign-in link never reaches the person it names. Without
+`SMTP_HOST` the link goes to the server log, and on a development build it is also printed
+on the login page so you can get in before configuring mail. A production build refuses:
+anyone can type anyone's address into that form, so a page that prints the link lets a
+stranger sign in as any address, including one that already has an account.
+`SDD_PRINT_LOGIN_LINKS=true` asks for the development behaviour in production, and is
+worth setting only on a host nobody else can reach. `npm run check:login-link-exposure`
+asserts the cases.
+
 On a shared installation, `OPERATOR_EMAILS` names whoever runs it. They get a screen that
 invites a whole organisation — not a colleague onto an existing description, but a company
 that has nothing yet — and sets how many system descriptions it may hold. One per report

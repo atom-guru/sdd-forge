@@ -36,3 +36,15 @@ export const extraBlockedEmailDomains = () =>
 export const allowedSignupDomains = () =>
   (process.env.ALLOWED_SIGNUP_DOMAINS ?? "")
     .split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+
+/**
+ * Print sign-in links on the page when no mail server is configured.
+ *
+ * A development build does this anyway, so that a self-hoster can get in
+ * before they have set up mail. This variable is how somebody asks for the
+ * same thing from a production build, having understood that it lets anyone
+ * who can reach the login form sign in as any address — including one that
+ * already has an account.
+ */
+export const printLoginLinksOnPage = () =>
+  (process.env.SDD_PRINT_LOGIN_LINKS ?? "").trim().toLowerCase() === "true";

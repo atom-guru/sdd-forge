@@ -72,6 +72,11 @@ services:
       SIGNUP_MODE: ${SIGNUP_MODE:-business_email}
       EXTRA_BLOCKED_EMAIL_DOMAINS: ${EXTRA_BLOCKED_EMAIL_DOMAINS:-}
       ALLOWED_SIGNUP_DOMAINS: ${ALLOWED_SIGNUP_DOMAINS:-}
+      # SDD_PRINT_LOGIN_LINKS is deliberately NOT passed through. It makes the
+      # login page render the sign-in link when no mail server is configured,
+      # which on a host anyone can reach means anyone can sign in as any
+      # address — including one that already has an account. It is for a
+      # laptop. If you want it here, what you actually want is SMTP_HOST.
     volumes: ["sdd-storage:/app/storage"]
     # No published ports. Caddy reaches it over the shared network; nothing
     # else can reach it at all.
