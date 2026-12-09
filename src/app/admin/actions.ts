@@ -10,6 +10,7 @@ import { raiseOrgAllowance } from "@/lib/invites";
 import { platformInviteEmail, sendMail } from "@/lib/mail";
 import { isOperator } from "@/lib/operator";
 import { logAction, requireUser } from "@/lib/tenant";
+import { appUrl } from "@/lib/urls";
 
 async function requireOperator() {
   const user = await requireUser();
@@ -70,8 +71,7 @@ export async function issueInvite(_prev: InviteState, form: FormData): Promise<I
     invitedBy: user.id,
   });
 
-  const base = process.env.APP_URL ?? "http://localhost:3100";
-  const url = `${base}/join/${raw}`;
+  const url = appUrl(`/join/${raw}`);
   const mail = platformInviteEmail({
     url, inviterName: user.name ?? user.email, quota,
     note: String(form.get("note") ?? "").trim() || null,
@@ -123,8 +123,7 @@ export async function newPlatformInviteLink(_prev: InviteState, form: FormData):
   });
   revalidatePath("/admin");
 
-  const base = process.env.APP_URL ?? "http://localhost:3100";
-  return { ok: `A new link for ${inv.email}. The previous one no longer works.`, link: `${base}/join/${raw}` };
+  return { ok: `A new link for ${inv.email}. The previous one no longer works.`, link: appUrl(`/join/${raw}`) };
 }
 
 export async function revokeInvite(form: FormData) {

@@ -5,11 +5,12 @@ import { loginTokens, memberships, orgs, users } from "@/db/schema";
 import { newId, sha256 } from "@/lib/ids";
 import { issueSession } from "@/lib/session";
 import { logAction } from "@/lib/tenant";
+import { appUrl } from "@/lib/urls";
 
 export async function GET(req: NextRequest) {
   const raw = req.nextUrl.searchParams.get("token");
-  const base = process.env.APP_URL ?? req.nextUrl.origin;
-  if (!raw) return NextResponse.redirect(new URL("/login", base));
+  const at = (p: string) => appUrl(p, req.nextUrl.origin);
+  if (!raw) return NextResponse.redirect(at("/login"));
 
   const [token] = await db.select().from(loginTokens)
     .where(and(
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
     .limit(1);
 
   if (!token) {
-    return NextResponse.redirect(new URL("/login?expired=1", base));
+    return NextResponse.redirect(at("/login?expired=1"));
   }
 
   await db.update(loginTokens).set({ usedAt: new Date() }).where(eq(loginTokens.id, token.id));
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
 
   if (first) {
     await logAction({ orgId: first.orgId, actorId: user.id, action: "signed_in" });
-    return NextResponse.redirect(new URL(`/o/${first.slug}`, base));
+    return NextResponse.redirect(at(`/o/${first.slug}`));
   }
-  return NextResponse.redirect(new URL("/onboarding", base));
+  return NextResponse.redirect(at("/onboarding"));
 }

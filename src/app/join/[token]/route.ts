@@ -11,10 +11,11 @@ import { db } from "@/db";
 import { platformInvites, users } from "@/db/schema";
 import { newId, sha256 } from "@/lib/ids";
 import { issueSession } from "@/lib/session";
+import { appUrl } from "@/lib/urls";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token: raw } = await params;
-  const base = process.env.APP_URL ?? req.nextUrl.origin;
+  const at = (p: string) => appUrl(p, req.nextUrl.origin);
 
   const [invite] = await db.select().from(platformInvites)
     .where(and(
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     ))
     .limit(1);
 
-  if (!invite) return NextResponse.redirect(new URL("/login?invite=expired", base));
+  if (!invite) return NextResponse.redirect(at("/login?invite=expired"));
 
   let [user] = await db.select().from(users).where(eq(users.email, invite.email)).limit(1);
   if (!user) {
@@ -34,5 +35,5 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await issueSession(user.id, user.tokenVersion);
 
-  return NextResponse.redirect(new URL("/onboarding", base));
+  return NextResponse.redirect(at("/onboarding"));
 }

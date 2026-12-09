@@ -22,7 +22,8 @@
     "check:dates": "tsx scripts/check-dates.ts",
     "check:export-credit": "tsx scripts/check-export-credit.ts",
     "mail:trace": "node scripts/mail-trace.mjs",
-    "example": "tsx scripts/example/index.ts"
+    "example": "tsx scripts/example/index.ts",
+    "check:base-path": "tsx scripts/check-base-path.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",

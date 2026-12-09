@@ -9,10 +9,11 @@ import { invitations, memberships, orgs, projects, users } from "@/db/schema";
 import { newId, sha256 } from "@/lib/ids";
 import { issueSession } from "@/lib/session";
 import { logAction } from "@/lib/tenant";
+import { appUrl } from "@/lib/urls";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token: raw } = await params;
-  const base = process.env.APP_URL ?? req.nextUrl.origin;
+  const at = (p: string) => appUrl(p, req.nextUrl.origin);
 
   const [invite] = await db.select().from(invitations)
     .where(and(
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     .limit(1);
 
   if (!invite) {
-    return NextResponse.redirect(new URL("/login?invite=expired", base));
+    return NextResponse.redirect(at("/login?invite=expired"));
   }
 
   let [user] = await db.select().from(users).where(eq(users.email, invite.email)).limit(1);
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   const [org] = await db.select().from(orgs).where(eq(orgs.id, invite.orgId)).limit(1);
   if (invite.projectId) {
     const [project] = await db.select().from(projects).where(eq(projects.id, invite.projectId)).limit(1);
-    if (project) return NextResponse.redirect(new URL(`/o/${org.slug}/p/${project.slug}/outline`, base));
+    if (project) return NextResponse.redirect(at(`/o/${org.slug}/p/${project.slug}/outline`));
   }
-  return NextResponse.redirect(new URL(`/o/${org.slug}`, base));
+  return NextResponse.redirect(at(`/o/${org.slug}`));
 }

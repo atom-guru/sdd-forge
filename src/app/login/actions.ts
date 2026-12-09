@@ -9,6 +9,7 @@ import { mayPrintLinkOnPage } from "@/lib/login-link";
 import { maySignIn } from "@/lib/signup";
 import { newId, newToken } from "@/lib/ids";
 import { magicLinkEmail, sendMail } from "@/lib/mail";
+import { appUrl } from "@/lib/urls";
 
 export type LoginState = { error?: string; sent?: string; devLink?: string };
 
@@ -65,8 +66,7 @@ export async function requestLink(_prev: LoginState, form: FormData): Promise<Lo
     expiresAt: new Date(Date.now() + 30 * 60 * 1000),
   });
 
-  const base = process.env.APP_URL ?? "http://localhost:3100";
-  const url = `${base}/login/verify?token=${raw}`;
+  const url = appUrl(`/login/verify?token=${raw}`);
   const mail = magicLinkEmail(url);
   const res = await sendMail(email, mail.subject, mail.text);
 
