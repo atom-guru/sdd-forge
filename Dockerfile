@@ -22,6 +22,9 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3100
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
+# public/ is empty in this repository and git does not track empty
+# directories, so it is held open by public/.gitkeep. Without that file a
+# fresh clone builds every stage and then fails here, on the last COPY.
 COPY --from=build /app/public ./public
 COPY --from=build /app/drizzle ./drizzle
 COPY --from=build /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
