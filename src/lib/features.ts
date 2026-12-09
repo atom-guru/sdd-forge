@@ -48,3 +48,34 @@ export const allowedSignupDomains = () =>
  */
 export const printLoginLinksOnPage = () =>
   (process.env.SDD_PRINT_LOGIN_LINKS ?? "").trim().toLowerCase() === "true";
+
+
+/**
+ * The line at the foot of an exported title page naming the tool.
+ *
+ * On by default, and removable. This is Apache-2.0 software and the licence
+ * asks nothing of the documents it produces, so a credit that could not be
+ * taken off would be helping itself to more than the licence does — set
+ * SDD_EXPORT_CREDIT=false and it is gone.
+ *
+ * It is on by default because the document goes to an auditor and to every
+ * customer who asks for the report, and those are precisely the people who
+ * would want to know this exists. One grey line on the title page is the
+ * most it should ever be: management signs this document, and anything
+ * louder would read as though the tool wrote it.
+ */
+export const EXPORT_CREDIT =
+  "Prepared with SDD Forge — open-source tooling for the SOC 2 system "
+  + "description. orbitalz.com/sdd";
+
+// Takes the environment rather than reading it, so the check can state the
+// rule without setting variables on the process it runs in. Typed loosely
+// rather than as NodeJS.ProcessEnv, which this project declares with a fixed
+// set of keys and will not accept a one-key object against.
+type Env = Record<string, string | undefined>;
+
+export function exportCredit(env: Env = process.env as Env): string | null {
+  return (env.SDD_EXPORT_CREDIT ?? "").trim().toLowerCase() === "false"
+    ? null
+    : EXPORT_CREDIT;
+}

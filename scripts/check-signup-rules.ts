@@ -22,7 +22,7 @@ type Case = {
 
 const CASES: Case[] = [
   // A company address is the whole point.
-  { what: "work address", email: "varun@atomaudits.com", mode: "business_email", allowed: true },
+  { what: "work address", email: "priya@northwind.io", mode: "business_email", allowed: true },
   { what: "work address, other domain", email: "cto@northwind.io", mode: "business_email", allowed: true },
 
   // Companies whose domain looks like a webmail brand. These must not be blocked.
@@ -58,8 +58,8 @@ const CASES: Case[] = [
   { what: "work address, no invitation", email: "cto@northwind.io", mode: "invite_only", allowed: false },
   { what: "work address, with invitation", email: "cto@northwind.io", mode: "invite_only",
     allowed: true, hasInvitation: true },
-  { what: "allowlisted domain", email: "varun@atomaudits.com", mode: "invite_only",
-    allowed: true, allowedDomains: ["atomaudits.com"] },
+  { what: "allowlisted domain", email: "priya@northwind.io", mode: "invite_only",
+    allowed: true, allowedDomains: ["northwind.io"] },
 
   // open lets everyone through, which is the point of it.
   { what: "gmail on an open install", email: "x@gmail.com", mode: "open", allowed: true },

@@ -10,6 +10,7 @@ import {
   TextRun, WidthType, BorderStyle,
 } from "docx";
 import type { Snapshot } from "../assemble";
+import { exportCredit } from "../features";
 
 type Inline = { text: string; bold?: boolean; italic?: boolean };
 
@@ -141,6 +142,16 @@ export async function snapshotToDocx(snap: Snapshot, opts: { versionLabel?: stri
       })],
     }),
   ];
+
+  // Quiet, and last. See exportCredit() for why it is on by default and how
+  // an installation takes it off.
+  const credit = exportCredit();
+  if (credit) {
+    title.push(new Paragraph({
+      alignment: AlignmentType.CENTER, spacing: { before: 600 },
+      children: [new TextRun({ text: credit, size: 16, color: "AAAAAA" })],
+    }));
+  }
 
   const body: (Paragraph | Table)[] = [];
   snap.sections.forEach((s, idx) => {
