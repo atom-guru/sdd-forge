@@ -59,16 +59,33 @@ export function normaliseAutomated(raw: string | null | undefined): string | nul
 
 export type Table = { sheets: string[]; header: string[]; rows: string[][] };
 
+/**
+ * What a cell says, as text.
+ *
+ * A formula's value is whatever the program that saved the file worked out,
+ * and some never do: an export written by a script carries the formula alone.
+ * Nothing here can calculate it, so that cell is blank, as is one holding an
+ * error such as #N/A. A blank shows in the preview, and a row left without an
+ * ID or a description is counted as skipped rather than imported as nonsense.
+ */
 const cellText = (v: unknown): string => {
   if (v === null || v === undefined) return "";
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
   if (typeof v === "object") {
     const o = v as Record<string, unknown>;
-    if (typeof o.text === "string") return o.text;
     if (Array.isArray(o.richText)) return (o.richText as { text: string }[]).map((r) => r.text).join("");
-    if (o.result !== undefined) return String(o.result);
-    if (o instanceof Date) return (o as Date).toISOString().slice(0, 10);
+    // A link's words and a formula's result can each be any of the above.
+    if (o.text !== undefined) return cellText(o.text);
+    if (o.result !== undefined) return cellText(o.result);
+    return "";
   }
   return String(v);
+};
+
+/** exceljs leaves a formula's result out of `value` when it is 0 or false. */
+const cellValue = (cell: ExcelJS.Cell): unknown => {
+  const at = cell.master;  // itself, unless it is covered by a merge
+  return at.type === ExcelJS.ValueType.Formula ? at.result : at.value;
 };
 
 export async function readTable(buf: Buffer, filename: string, sheetName?: string): Promise<Table> {
@@ -97,7 +114,7 @@ export async function readTable(buf: Buffer, filename: string, sheetName?: strin
   const all: string[][] = [];
   ws.eachRow({ includeEmpty: false }, (row) => {
     const vals: string[] = [];
-    row.eachCell({ includeEmpty: true }, (cell, col) => { vals[col - 1] = cellText(cell.value).trim(); });
+    row.eachCell({ includeEmpty: true }, (cell, col) => { vals[col - 1] = cellText(cellValue(cell)).trim(); });
     for (let i = 0; i < vals.length; i++) vals[i] = vals[i] ?? "";
     all.push(vals);
   });
