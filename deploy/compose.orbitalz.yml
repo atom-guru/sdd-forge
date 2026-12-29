@@ -51,6 +51,11 @@ services:
     depends_on:
       sdd-db: { condition: service_healthy }
     environment:
+      # Listen on every network this container joins. Next listens on whatever
+      # HOSTNAME names, and Docker sets that to the container's id, which
+      # resolves to an address on only one of the two networks below. When it
+      # is not the one Caddy is on, the app runs and every request is a 502.
+      HOSTNAME: 0.0.0.0
       DATABASE_URL: postgres://sdd:${SDD_DB_PASSWORD}@sdd-db:5432/sdd
       # basePath is baked into the build; this has to agree with it or the
       # sign-in links in email point somewhere that does not exist.
