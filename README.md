@@ -203,6 +203,15 @@ stranger sign in as any address, including one that already has an account.
 worth setting only on a host nobody else can reach. `npm run check:login-link-exposure`
 asserts the cases.
 
+Mail that is configured correctly can still be refused, and the reason is usually the
+greeting. An SMTP conversation opens with `EHLO <name>`, and in a container the only name
+the machine has is its id — which nodemailer discards as not fully qualified, sending the
+literal `[127.0.0.1]`. Google's relay turns that away about one time in five, before
+reading anything else, so every setting you check afterwards is correct. This installation
+chooses the name instead: your hostname when it is a real one, otherwise the domain of
+`MAIL_FROM`, and `SMTP_EHLO_NAME` when your relay wants something specific.
+`npm run check:ehlo-name` asserts the choices.
+
 On a shared installation, `OPERATOR_EMAILS` names whoever runs it. They get a screen that
 invites a whole organisation — not a colleague onto an existing description, but a company
 that has nothing yet — and sets how many system descriptions it may hold. One per report

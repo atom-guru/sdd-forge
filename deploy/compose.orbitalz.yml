@@ -66,6 +66,10 @@ services:
       SMTP_SECURE: ${SMTP_SECURE:-}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
+      # Only for a relay that demands a particular name. Unset, the greeting
+      # is the domain of MAIL_FROM, because this container's hostname is its
+      # id and nodemailer would send `[127.0.0.1]` instead.
+      SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
       MAIL_FROM: ${MAIL_FROM:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Who may create an organisation. `business_email` turns away consumer
