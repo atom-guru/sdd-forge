@@ -38,7 +38,7 @@
     "marked": "^15.0.4",
     "nanoid": "^5.0.9",
     "next": "15.5.31",
-    "nodemailer": "10.0.15",
+    "nodemailer": "10.6.11",
     "postgres": "^3.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
