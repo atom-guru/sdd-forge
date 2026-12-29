@@ -2,17 +2,36 @@
  * Email. SES (or any SMTP) in production; the terminal in development, so a
  * self-hoster can sign in before they have configured mail at all.
  */
+import os from "node:os";
 import nodemailer from "nodemailer";
+import { ehloName } from "./ehlo-name";
 
 const from = process.env.MAIL_FROM ?? "SDD Forge <no-reply@localhost>";
+
+function machineName() {
+  try {
+    return os.hostname();
+  } catch {
+    return undefined;
+  }
+}
 
 function transport() {
   const host = process.env.SMTP_HOST;
   if (!host) return null;
+  // Left to itself nodemailer greets the server as `[127.0.0.1]` whenever
+  // this machine's hostname is not fully qualified, which inside a container
+  // it never is. See src/lib/ehlo-name.ts for what that costs.
+  const name = ehloName({
+    configured: process.env.SMTP_EHLO_NAME,
+    hostname: machineName(),
+    mailFrom: from,
+  });
   return nodemailer.createTransport({
     host,
     port: Number(process.env.SMTP_PORT ?? 587),
     secure: process.env.SMTP_SECURE === "true",
+    ...(name ? { name } : {}),
     auth: process.env.SMTP_USER
       ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
       : undefined,

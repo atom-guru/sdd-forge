@@ -28,6 +28,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
       MAIL_FROM: ${MAIL_FROM:-SDD Forge <no-reply@example.com>}
       S3_BUCKET: ${S3_BUCKET:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
