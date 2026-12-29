@@ -212,6 +212,13 @@ chooses the name instead: your hostname when it is a real one, otherwise the dom
 `MAIL_FROM`, and `SMTP_EHLO_NAME` when your relay wants something specific.
 `npm run check:ehlo-name` asserts the choices.
 
+A relay can also refuse a message it would accept a moment later, and a sign-in link is a
+bad thing to lose to a bad second. A `4xx` is tried again, twice, with a pause of under
+two seconds in all, because somebody is watching the button while it happens; a `5xx` —
+the recipient, the sender, the credentials, the content — is not tried again at all. When
+every attempt fails the link still goes to the server log, which is where it always went.
+`npm run check:mail-retry` asserts both halves against a mail server written to refuse.
+
 On a shared installation, `OPERATOR_EMAILS` names whoever runs it. They get a screen that
 invites a whole organisation — not a colleague onto an existing description, but a company
 that has nothing yet — and sets how many system descriptions it may hold. One per report

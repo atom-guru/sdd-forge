@@ -5,6 +5,7 @@
 import os from "node:os";
 import nodemailer from "nodemailer";
 import { ehloName } from "./ehlo-name";
+import { MAX_ATTEMPTS, backoffMs, worthRetrying } from "./mail-retry";
 
 const from = process.env.MAIL_FROM ?? "SDD Forge <no-reply@localhost>";
 
@@ -32,6 +33,14 @@ function transport() {
     port: Number(process.env.SMTP_PORT ?? 587),
     secure: process.env.SMTP_SECURE === "true",
     ...(name ? { name } : {}),
+    // Nodemailer waits two minutes for a connection and ten for a socket by
+    // default, which is a sensible choice for a queue and a wrong one here:
+    // somebody is watching a button while this runs, and a retry on top of
+    // those defaults would hold the page open for half an hour. A relay that
+    // has not answered in ten seconds is not about to.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
     auth: process.env.SMTP_USER
       ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
       : undefined,
@@ -65,31 +74,47 @@ export async function sendMail(
     console.log("────────────────────────────────────────────\n");
     return { delivered: false, reason: "not_configured" };
   }
-  try {
-    // SES records per-message events — sent, delivered, bounced, complained —
-    // only against a configuration set, and over SMTP this header is what puts
-    // a message in one. Without it the only evidence is an aggregate count,
-    // which cannot answer the question people actually ask: did the invitation
-    // reach that person. Left unset by a self-hoster, and ignored by any SMTP
-    // provider that is not SES.
-    const configurationSet = process.env.SES_CONFIGURATION_SET?.trim();
-    await t.sendMail({
-      from, to, subject, text, html,
-      ...(configurationSet ? { headers: { "X-SES-CONFIGURATION-SET": configurationSet } } : {}),
-    });
-    return { delivered: true };
-  } catch (err) {
-    const message = (err as Error).message ?? String(err);
-    // Logged in full so an operator can see the provider's own words, and so a
-    // link that could not be delivered is at least recoverable from the log.
-    console.error("\n─── email could not be sent ───");
-    console.error(`to:      ${to}`);
-    console.error(`from:    ${from}`);
-    console.error(`reason:  ${message}`);
-    console.error(text);
-    console.error("───────────────────────────────\n");
-    return { delivered: false, reason: "failed", error: message };
+  // SES records per-message events — sent, delivered, bounced, complained —
+  // only against a configuration set, and over SMTP this header is what puts
+  // a message in one. Without it the only evidence is an aggregate count,
+  // which cannot answer the question people actually ask: did the invitation
+  // reach that person. Left unset by a self-hoster, and ignored by any SMTP
+  // provider that is not SES.
+  const configurationSet = process.env.SES_CONFIGURATION_SET?.trim();
+
+  let message = "";
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      await t.sendMail({
+        from, to, subject, text, html,
+        ...(configurationSet ? { headers: { "X-SES-CONFIGURATION-SET": configurationSet } } : {}),
+      });
+      // Worth a line of its own: it says the relay is refusing some of the
+      // time, which is invisible from the outside once the retry hides it.
+      if (attempt > 1) console.log(`email to ${to} sent on attempt ${attempt}`);
+      return { delivered: true };
+    } catch (err) {
+      message = (err as Error).message ?? String(err);
+      const failure = err as { responseCode?: number; code?: string };
+      if (attempt === MAX_ATTEMPTS || !worthRetrying(failure)) break;
+      console.warn(
+        `email to ${to} refused on attempt ${attempt} ` +
+        `(${failure.code ?? "no code"}${failure.responseCode ? ` ${failure.responseCode}` : ""}), ` +
+        `trying again: ${message.split("\n")[0]}`,
+      );
+      await new Promise((r) => setTimeout(r, backoffMs(attempt)));
+    }
   }
+
+  // Logged in full so an operator can see the provider's own words, and so a
+  // link that could not be delivered is at least recoverable from the log.
+  console.error("\n─── email could not be sent ───");
+  console.error(`to:      ${to}`);
+  console.error(`from:    ${from}`);
+  console.error(`reason:  ${message}`);
+  console.error(text);
+  console.error("───────────────────────────────\n");
+  return { delivered: false, reason: "failed", error: message };
 }
 
 export function magicLinkEmail(url: string, orgName?: string) {
